@@ -26,6 +26,7 @@ const
 var
   { Colors in use; read by custom-drawn controls. }
   ThemeWindow, ThemeSurface, ThemeListBack, ThemeText, ThemeSubtle, ThemeBorder: TColor;
+  ThemeSelBack, ThemeSelText: TColor;  // selected list rows, whether or not the list has focus
 
 function ThemeModeName(M: TThemeMode): string;
 function ThemeModeFromName(const S: string): TThemeMode;
@@ -98,6 +99,8 @@ begin
     ThemeText := RGBToColor(228, 228, 228);
     ThemeSubtle := RGBToColor(150, 150, 150);
     ThemeBorder := RGBToColor(60, 60, 60);
+    ThemeSelBack := RGBToColor(38, 79, 120);
+    ThemeSelText := clWhite;
   end
   else
   begin
@@ -107,6 +110,8 @@ begin
     ThemeText := clWindowText;
     ThemeSubtle := clGrayText;
     ThemeBorder := clBtnShadow;
+    ThemeSelBack := clHighlight;
+    ThemeSelText := clHighlightText;
   end;
 end;
 

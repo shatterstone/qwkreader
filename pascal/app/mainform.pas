@@ -108,6 +108,8 @@ type
     // events
     procedure FillConf(Item: TListItem; E: TConfEntry);
     procedure FillMsg(Item: TListItem; R: TRow);
+    procedure UpdateCaption;
+    procedure DrawRow(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState; var DefaultDraw: Boolean);
     procedure ConfSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
     procedure MsgSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
     procedure MsgDblClick(Sender: TObject);
@@ -145,7 +147,7 @@ var
 
 implementation
 
-uses LCLIntf, QwkCp437, QwkColors, QwkThreads;
+uses Types, LCLIntf, QwkCp437, QwkColors, QwkThreads;
 
 const
   AppTitle = 'QwkReader';
@@ -331,6 +333,7 @@ begin
   AddCol(ConfList, 'Conference', 180);
   AddCol(ConfList, 'Unread / Total', 95);
   ConfList.OnSelectItem := ConfSelect;
+  ConfList.OnCustomDrawItem := DrawRow;
   ConfHeader := THeaderBar.Create(Self, ConfList);
   ConfHeader.Parent := LeftPanel;
   ConfHeader.SetWidthsText(FSettings.ConfColumns);
@@ -366,6 +369,7 @@ begin
   AddCol(MsgList, 'Subject', 420);
   AddCol(MsgList, 'Date', 130);
   MsgList.OnSelectItem := MsgSelect;
+  MsgList.OnCustomDrawItem := DrawRow;
   MsgList.OnDblClick := MsgDblClick;
   MsgHeader := THeaderBar.Create(Self, MsgList);
   MsgHeader.Parent := MsgPanel;
@@ -739,7 +743,7 @@ begin
     L.Add(M);
   end;
 
-  Caption := Format('%s - %s [%s]', [AppTitle, FBbsName, FBbsId]);
+  UpdateCaption;
   FCurConf := nil;
   RebuildConferences;
 
@@ -808,7 +812,7 @@ begin
   if (FPacket <> nil) and (FPacket.TextFileNames.Count > 0) then
   begin
     E := TConfEntry.Create;
-    E.Kind := ckFiles; E.Number := -2; E.Name := 'Packet Files'; E.Total := FPacket.TextFileNames.Count;
+    E.Kind := ckFiles; E.Number := -2; E.Name := 'Bulletins & Files'; E.Total := FPacket.TextFileNames.Count;
     FConfs.Add(E);
   end;
 
@@ -864,6 +868,7 @@ var
 begin
   FRows.Clear;
   FCurRow := -1;
+  UpdateCaption;
   if (FCurConf <> nil) and HasData then
     case FCurConf.Kind of
       ckReplies:
@@ -1037,10 +1042,14 @@ begin
       end;
     rkFile:
       begin
-        View.SetLines(RenderCells(DecodeBody(FPacket.TextFile(R.FileName), False), FSettings.UseColors));
+        Info := DecodeBody(FPacket.TextFile(R.FileName), False);
+        if Trim(Info) = '' then
+          if SameText(R.FileName, 'NEWFILES.DAT') then Info := 'No new files were listed in this packet.'
+          else Info := '(This file is empty.)';
+        View.SetLines(RenderCells(Info, FSettings.UseColors));
         LbFrom.Caption := ''; LbTo.Caption := ''; LbDate.Caption := '';
-        LbSubject.Caption := R.FileName;
-        LbInfo.Caption := 'File included in the packet';
+        LbSubject.Caption := FPacket.FileLabel(R.FileName);
+        LbInfo.Caption := R.FileName + ', included in the packet';
       end;
   end;
 end;
@@ -1089,14 +1098,85 @@ begin
       begin
         Item.Caption := '';
         Item.SubItems.Add('');
-        Item.SubItems.Add('');
-        Item.SubItems.Add('');
         Item.SubItems.Add(R.FileName);
+        Item.SubItems.Add('');
+        Item.SubItems.Add(FPacket.FileLabel(R.FileName));
         Item.SubItems.Add('');
       end;
   end;
 end;
 
+{ Title bar: BBS and the conference being read, so it is always clear where you are. }
+procedure TMainForm.UpdateCaption;
+begin
+  if not HasData then Caption := AppTitle
+  else if FCurConf <> nil then Caption := Format('%s - %s  |  %s [%s]', [AppTitle, FCurConf.Name, FBbsName, FBbsId])
+  else Caption := Format('%s - %s [%s]', [AppTitle, FBbsName, FBbsId]);
+end;
+
+{ Both lists draw their own rows: the selected row keeps a solid highlight when
+  another pane has focus (Windows fades it to near-invisible), and unread rows are bold. }
+procedure TMainForm.DrawRow(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState;
+  var DefaultDraw: Boolean);
+var
+  LV: TListView;
+  R, CR: TRect;
+  I, X: Integer;
+  S: string;
+  TS: TTextStyle;
+  Bold, Italic: Boolean;
+begin
+  LV := TListView(Sender);
+  R := Item.DisplayRect(drBounds);
+  Bold := False;
+  Italic := False;
+  if (LV = ConfList) and (Item.Index < FConfs.Count) then
+  begin
+    Bold := FConfs[Item.Index].Unread > 0;
+    Italic := FConfs[Item.Index].Kind <> ckNormal;
+  end
+  else if (LV = MsgList) and (Item.Index < FRows.Count) then
+    Bold := FRows[Item.Index].Unread;
+
+  LV.Canvas.Brush.Style := bsSolid;
+  if Item.Selected then
+  begin
+    LV.Canvas.Brush.Color := ThemeSelBack;
+    LV.Canvas.Font.Assign(LV.Font);
+    LV.Canvas.Font.Color := ThemeSelText;
+  end
+  else
+  begin
+    LV.Canvas.Brush.Color := ThemeListBack;
+    LV.Canvas.Font.Assign(LV.Font);
+    LV.Canvas.Font.Color := ThemeText;
+  end;
+  LV.Canvas.FillRect(R);
+  LV.Canvas.Font.Style := [];
+  if Bold then LV.Canvas.Font.Style := LV.Canvas.Font.Style + [fsBold];
+  if Italic then LV.Canvas.Font.Style := LV.Canvas.Font.Style + [fsItalic];
+
+  TS := LV.Canvas.TextStyle;
+  TS.Layout := tlCenter;
+  TS.SingleLine := True;
+  TS.EndEllipsis := True;
+  TS.Opaque := False;
+  TS.ShowPrefix := False;
+  LV.Canvas.Brush.Style := bsClear;
+  X := R.Left;
+  for I := 0 to LV.Columns.Count - 1 do
+  begin
+    CR := Types.Rect(X, R.Top, X + LV.Columns[I].Width, R.Bottom);
+    if I = 0 then S := Item.Caption
+    else if I - 1 < Item.SubItems.Count then S := Item.SubItems[I - 1]
+    else S := '';
+    Inc(CR.Left, 6);
+    Dec(CR.Right, 4);
+    if CR.Right > CR.Left then LV.Canvas.TextRect(CR, CR.Left, CR.Top, S, TS);
+    Inc(X, LV.Columns[I].Width);
+  end;
+  DefaultDraw := False;
+end;
 procedure TMainForm.ConfSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
   if FLoadingList or not Selected or (Item = nil) then Exit;

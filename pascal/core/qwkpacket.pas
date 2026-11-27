@@ -13,6 +13,7 @@ type
     FMessagesDat: TBytes;
     procedure ApplyHeaders(M: TQwkMessage; H: TStringList);
     procedure ApplyLeadingLines(M: TQwkMessage);
+    function FileOrder(const Name: string): Integer;
   public
     SourcePath: string;
     Control: TControlDat;
@@ -35,11 +36,15 @@ type
     function Body(M: TQwkMessage): TParsedBody;
     function ConferenceName(Number: Integer): string;
     function TextFile(const Name: string): string;
+    { A readable name for a packet file: Welcome screen, News, New files, Bulletin 1... }
+    function FileLabel(const Name: string): string;
   end;
 
 implementation
 
 uses QwkCp437;
+
+function CompareFiles(List: TStringList; A, B: Integer): Integer; forward;
 
 function IsCoreFile(const Name: string): Boolean;
 var
@@ -140,13 +145,16 @@ begin
       Name := Files.Names[I];
       if IsCoreFile(Name) then Continue;
       B := Files.Get(Name);
-      if LooksLikeText(B) then
+      // NEWFILES.DAT is kept even when empty, so 'no new files' can be shown.
+      if LooksLikeText(B) or SameText(Name, 'NEWFILES.DAT') then
       begin
         TextFileNames.Add(Name);
         TextFiles.Add(UpperCase(Name), B);
       end;
     end;
-    TextFileNames.Sort;
+    for I := 0 to TextFileNames.Count - 1 do
+      TextFileNames.Objects[I] := TObject(PtrInt(FileOrder(TextFileNames[I])));
+    TextFileNames.CustomSort(CompareFiles);
   finally
     Files.Free;
   end;
@@ -205,6 +213,38 @@ begin
     else if (K.Key = 'REPLY') and (M.InReplyTo = '') then M.InReplyTo := Trim(K.Value);
 end;
 
+function TQwkPacket.FileOrder(const Name: string): Integer;
+var
+  U: string;
+begin
+  U := UpperCase(Name);
+  if SameText(Name, Control.WelcomeFile) then Result := 0
+  else if SameText(Name, Control.NewsFile) then Result := 1
+  else if Copy(U, 1, 4) = 'BLT-' then Result := 2
+  else if U = 'NEWFILES.DAT' then Result := 3
+  else if SameText(Name, Control.GoodbyeFile) then Result := 9
+  else Result := 5;
+end;
+
+function CompareFiles(List: TStringList; A, B: Integer): Integer;
+begin
+  Result := PtrInt(List.Objects[A]) - PtrInt(List.Objects[B]);
+  if Result = 0 then Result := CompareText(List[A], List[B]);
+end;
+
+function TQwkPacket.FileLabel(const Name: string): string;
+var
+  U: string;
+begin
+  U := UpperCase(Name);
+  if SameText(Name, Control.WelcomeFile) then Result := 'Welcome screen'
+  else if SameText(Name, Control.NewsFile) then Result := 'News'
+  else if SameText(Name, Control.GoodbyeFile) then Result := 'Goodbye screen'
+  else if U = 'NEWFILES.DAT' then Result := 'New files'
+  else if Copy(U, 1, 4) = 'BLT-' then Result := 'Bulletin ' + Copy(Name, LastDelimiter('.', Name) + 1, MaxInt)
+  else if U = 'SESSION.TXT' then Result := 'Session log'
+  else Result := Name;
+end;
 function TQwkPacket.SupportsQwke: Boolean;
 begin
   Result := (ToReader <> nil) or
