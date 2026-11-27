@@ -26,6 +26,9 @@ type
     HeaderOffset, BodyOffset, BodyLength: Integer;
     MessageId, InReplyTo: string;        // from HEADERS.DAT or MSGID/REPLY kludges
     IsUtf8: Boolean;
+    // Set when the message was loaded from the message base.
+    DbId: Int64;
+    PacketId: Integer;
     function IsPrivate: Boolean;
   end;
 

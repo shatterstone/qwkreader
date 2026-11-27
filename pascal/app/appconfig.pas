@@ -22,8 +22,15 @@ type
 function AppRoot: string;
 function StateDir: string;
 function ReplyDir: string;
+{ One SQLite file per BBS. Safe to delete: only message history is lost. }
+function MessageDir: string;
 
 implementation
+
+function MessageDir: string;
+begin
+  Result := AppRoot + 'messages';
+end;
 
 function AppRoot: string;
 begin

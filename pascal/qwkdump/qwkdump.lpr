@@ -8,7 +8,7 @@ uses
   {$ifdef windows} Windows, {$endif}
   SysUtils, Classes, Generics.Collections, DateUtils,
   QwkCp437, QwkText, QwkColors, QwkArchive, QwkControl, QwkMessages, QwkPacket,
-  QwkThreads, QwkReplies, QwkTaglines;
+  QwkThreads, QwkReplies, QwkTaglines, QwkBase;
 
 var
   P: TQwkPacket;
@@ -180,6 +180,65 @@ begin
   end;
 end;
 
+procedure ImportTest(const Dir: string);
+var
+  B: TMessageBase;
+  Reason: string;
+  R: TImportResult;
+  Stored: TQwkMessageList;
+  Packets: TDictionary<Integer, TPacketInfo>;
+  Info: TPacketInfo;
+  ByKey: TDictionary<string, TQwkMessage>;
+  M, S: TQwkMessage;
+  Same, Diff, Missing: Integer;
+  T: TDateTime;
+begin
+  T := Now;
+  B := TMessageBase.Open(Dir, P.BbsId, Reason);
+  if B = nil then begin Out('message base unavailable: ' + Reason); Halt(4); end;
+  try
+    Out(Format('base %s opened in %d ms (%d messages already stored)', [B.Path, MilliSecondsBetween(Now, T), B.MessageCount]));
+    T := Now;
+    R := B.Import(P);
+    Out(Format('import #1: %d in packet, %d added, packet id %d, %d ms', [R.InPacket, R.Added, R.PacketId, MilliSecondsBetween(Now, T)]));
+    T := Now;
+    R := B.Import(P);
+    Out(Format('import #2: %d in packet, %d added (expect 0), %d ms', [R.InPacket, R.Added, MilliSecondsBetween(Now, T)]));
+
+    T := Now;
+    Stored := B.LoadMessages;
+    Out(Format('loaded %d headers in %d ms', [Stored.Count, MilliSecondsBetween(Now, T)]));
+    ByKey := TDictionary<string, TQwkMessage>.Create;
+    try
+      for S in Stored do ByKey.AddOrSetValue(Format('%d:%d:%s:%s', [S.Conference, S.Number, S.RawDate, S.FromName]), S);
+      Same := 0; Diff := 0; Missing := 0;
+      T := Now;
+      for M in P.Messages do
+        if ByKey.TryGetValue(Format('%d:%d:%s:%s', [M.Conference, M.Number, M.RawDate, M.FromName]), S) then
+        begin
+          if B.LoadBody(S.DbId) = P.RawBody(M) then Inc(Same) else Inc(Diff);
+        end
+        else Inc(Missing);
+      Out(Format('bodies: %d identical, %d different, %d not found (%d ms)', [Same, Diff, Missing, MilliSecondsBetween(Now, T)]));
+    finally
+      ByKey.Free;
+      Stored.Free;
+    end;
+
+    Packets := B.LoadPackets;
+    try
+      for Info in Packets.Values do
+        Out(Format('  packet %d: %s dated %s, imported %s, %d messages, %d new',
+          [Info.Id, Info.FileName, Info.PacketDate, FormatDateTime('yyyy-mm-dd hh:nn', Info.ImportedAt), Info.InPacket, Info.Added]));
+    finally
+      Packets.Free;
+    end;
+    Out('meta: bbs_name=' + B.GetMeta('bbs_name') + '  reply_name=' + B.GetMeta('reply_name') + '  qwke=' + B.GetMeta('qwke'));
+  finally
+    B.Free;
+  end;
+end;
+
 procedure RepTest(const OutPath: string);
 var
   First, M: TQwkMessage;
@@ -254,6 +313,7 @@ begin
     Out('  --check             decode and render every body');
     Out('  --taglines [n]      find taglines, print the first n distinct');
     Out('  --rep-test <out>    write a sample .REP and read it back');
+    Out('  --import <dir>      import into the message base in <dir> and verify');
     Halt(1);
   end;
 
@@ -274,6 +334,7 @@ begin
     else if Opt = '--check' then Check
     else if Opt = '--taglines' then begin if ParamCount >= 3 then Taglines(Arg(3)) else Taglines(40); end
     else if Opt = '--rep-test' then RepTest(ParamStr(3))
+    else if Opt = '--import' then ImportTest(ParamStr(3))
     else begin WriteLn(StdErr, 'unknown option ', Opt); Halt(1); end;
   finally
     P.Free;

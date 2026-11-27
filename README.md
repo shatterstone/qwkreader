@@ -24,10 +24,32 @@ Lazarus IDE too (`pascal\app\qwkreader.lpi`); the forms are built in code rather
 |---|---|
 | `pascal/core` | Packet library: ZIP reading with damaged-archive recovery (`qwkarchive`), CONTROL.DAT / DOOR.ID / TOREADER.EXT / HEADERS.DAT (`qwkcontrol`), MESSAGES.DAT (`qwkmessages`, `qwkpacket`), CP437 (`qwkcp437`), body/kludge parsing (`qwktext`), color codes to a character grid (`qwkcolors`), threading, quoting and REP writing (`qwkreplies`), taglines, read-state and reply-queue storage |
 | `pascal/app` | Lazarus GUI. `ansiview` draws messages as a true 80-column CP437 grid; block and shade characters are painted solid so ANSI art has no gaps. If a Px437 IBM VGA font (from the Ultimate Oldschool PC Font Pack) is installed, it is used automatically |
-| `pascal/qwkdump` | Command-line test tool, same options as the C# one |
+| `pascal/qwkdump` | Command-line test tool, same options as the C# one, plus `--import <dir>` to test the message base |
 
 Settings (`settings.ini`), read flags, queued replies (one text file each) and `taglines.txt` live in
 `%APPDATA%\QwkReader` (override with `QWKREADER_HOME`). The taglines file is shared with the C# version.
+
+### Saved messages (message base)
+
+Every packet you open is saved into `messages\BBSID.db`, one SQLite file per BBS, and the reader shows the
+whole history, not just the current packet. **File > Open Saved Messages** (Ctrl+S) reads a BBS's history
+with no packet at all; replies still work. Each message records the packet it arrived in (file name and the
+packet date from CONTROL.DAT), shown under the subject; the `packets` table logs every import.
+
+The message base is only a cache:
+
+- **Missing file:** it is created the next time a packet for that BBS is opened.
+- **Damaged file:** the reader offers to move it aside (`.damaged-<date>`) and start a new one; say no and it
+  just shows the packet without history. It never stops the program.
+- **No SQLite library:** history is switched off and noted in the status bar. Windows uses the built-in
+  `winsqlite3.dll` (or a `sqlite3.dll` placed next to the exe); Linux and macOS use the system SQLite.
+- **Deleting it is always safe:** read flags, queued replies and taglines live in other files, so only the
+  history from older packets is lost. Re-opening old packet files rebuilds it.
+
+Bodies are zlib-compressed: Mystic's 58 MB of message text takes 27 MB. Schema (version 1):
+`messages` (headers, `packet_id`, compressed `body`; unique on conference + number + date + sender),
+`packets` (`file_name`, `packet_date`, `imported_at`, counts), `conferences`, `meta` (BBS name, user, door,
+QWKE support).
 Keys are the same as below, plus **Space** to page through a message and then jump to the next unread one,
 and **Ctrl+C** to copy the message text.
 

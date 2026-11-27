@@ -9,7 +9,8 @@ interface
 uses
   Classes, SysUtils, Generics.Collections, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ComCtrls, Menus,
   Dialogs, LCLType, Clipbrd,
-  QwkControl, QwkMessages, QwkPacket, QwkReplies, QwkStorage, QwkTaglines, AppConfig, AnsiView, ReplyForm;
+  QwkControl, QwkMessages, QwkPacket, QwkReplies, QwkStorage, QwkTaglines, QwkBase, QwkText,
+  AppConfig, AnsiView, ReplyForm;
 
 type
   TConfKind = (ckNormal, ckReplies, ckFiles);
@@ -35,7 +36,16 @@ type
   TMainForm = class(TForm)
   private
     FSettings: TAppSettings;
-    FPacket: TQwkPacket;
+    FPacket: TQwkPacket;          // the open packet, or nil when viewing saved messages only
+    FBase: TMessageBase;          // nil if the message base is unavailable
+    FPackets: TDictionary<Integer, TPacketInfo>;
+    FMessages: TQwkMessageList;   // what is shown: the message base, or the packet's own list
+    FOwnsMessages: Boolean;
+    FHistoryNote: string;
+    // The BBS being read, from the packet or from the message base.
+    FBbsId, FBbsName, FControlUser, FReplyName, FDoor: string;
+    FQwke: Boolean;
+    FConfNames: TQwkConferenceArray;
     FState: TReadState;
     FReplies: TReplyStore;
     FTaglines: TTaglineStore;
@@ -46,6 +56,7 @@ type
     FCurRow: Integer;
     FPendingOpen: string;
     FLoadingList: Boolean;  // ignore selection events while lists are refilled
+    FSaveTimer: TTimer;     // saves read flags shortly after they change
 
     ConfList, MsgList: TListView;
     View: TAnsiView;
@@ -53,12 +64,22 @@ type
     LbFrom, LbTo, LbSubject, LbDate, LbInfo: TLabel;
     MiThreaded, MiColors, MiKludges, MiEmpty, MiAutoCollect, MiAutoAppend: TMenuItem;
 
+    procedure SaveTimerFired(Sender: TObject);
+    procedure StateChanged;
     procedure BuildUi;
     procedure BuildMenu;
     function AddItem(Parent: TMenuItem; const Caption: string; Handler: TNotifyEvent;
       Key: Word = 0; Shift: TShiftState = []): TMenuItem;
 
     procedure LoadPacket(const Path: string);
+    procedure OpenSaved(const BbsId: string);
+    procedure ResetData;
+    function OpenBase(const BbsId: string; out Reason: string): Boolean;
+    procedure StartReading;
+    function HasData: Boolean;
+    function ConfName(Number: Integer): string;
+    function BodyOf(M: TQwkMessage): TParsedBody;
+    procedure CollectTaglinesFrom(List: TQwkMessageList; const What: string);
     procedure RebuildConferences;
     procedure LoadRows(KeepMsg: TQwkMessage = nil; const KeepReplyId: string = '');
     procedure SelectConf(Index: Integer);
@@ -74,7 +95,6 @@ type
     function ConfArray: TQwkConferenceArray;
     procedure EditReply(const Title: string; Conference: Integer; const ToName, Subject: string;
       IsPrivate: Boolean; ReplyTo: Integer; const Body: string; Existing: TReplyMessage);
-    procedure CollectTaglinesFrom(P: TQwkPacket);
     procedure OpenPending(Data: PtrInt);
 
     // events
@@ -92,6 +112,7 @@ type
     // commands
     procedure CmdOpen(Sender: TObject);
     procedure CmdOpenFolder(Sender: TObject);
+    procedure CmdOpenSaved(Sender: TObject);
     procedure CmdExport(Sender: TObject);
     procedure CmdExit(Sender: TObject);
     procedure CmdCopy(Sender: TObject);
@@ -118,7 +139,7 @@ var
 
 implementation
 
-uses LCLIntf, QwkCp437, QwkText, QwkColors, QwkThreads;
+uses LCLIntf, QwkCp437, QwkColors, QwkThreads;
 
 const
   AppTitle = 'QwkReader';
@@ -144,19 +165,21 @@ begin
   OnShow := FormShow;
   BuildMenu;
   BuildUi;
+  FSaveTimer := TTimer.Create(Self);
+  FSaveTimer.Enabled := False;
+  FSaveTimer.Interval := 2000;
+  FSaveTimer.OnTimer := SaveTimerFired;
   if ParamCount > 0 then FPendingOpen := ParamStr(1);
   SetStatus('Open a QWK packet with File > Open Packet (Ctrl+O).');
 end;
 
 destructor TMainForm.Destroy;
 begin
+  ResetData;
   FRows.Free;
   FConfs.Free;
   FByConf.Free;
-  FState.Free;
-  FReplies.Free;
   FTaglines.Free;
-  FPacket.Free;
   FSettings.Free;
   inherited;
 end;
@@ -197,6 +220,7 @@ begin
   Top := Sub('&File');
   AddItem(Top, '&Open Packet...', CmdOpen, VK_O, [ssCtrl]);
   AddItem(Top, 'Open Extracted &Folder...', CmdOpenFolder);
+  AddItem(Top, 'Open &Saved Messages...', CmdOpenSaved, VK_S, [ssCtrl]);
   AddItem(Top, '-', nil);
   AddItem(Top, '&Export Replies (.REP)...', CmdExport, VK_E, [ssCtrl]);
   AddItem(Top, '-', nil);
@@ -363,6 +387,23 @@ begin
   FSettings.Save;
 end;
 
+procedure TMainForm.StateChanged;
+begin
+  FSaveTimer.Enabled := False; // restart the countdown
+  FSaveTimer.Enabled := True;
+end;
+
+procedure TMainForm.SaveTimerFired(Sender: TObject);
+begin
+  FSaveTimer.Enabled := False;
+  if FState <> nil then
+  try
+    FState.Save;
+  except
+    on E: Exception do SetStatus('Could not save read flags: ' + E.Message);
+  end;
+end;
+
 procedure TMainForm.SetStatus(const S: string);
 begin
   Status.SimpleText := S;
@@ -370,12 +411,73 @@ end;
 
 { ---------------------------------------------------------------- packet loading }
 
+function TMainForm.HasData: Boolean;
+begin
+  Result := FMessages <> nil;
+end;
+
+{ Closes whatever is open. }
+procedure TMainForm.ResetData;
+begin
+  if FState <> nil then FState.Save;
+  FreeAndNil(FState);
+  FreeAndNil(FReplies);
+  FRows.Clear;
+  FCurRow := -1;
+  if MsgList <> nil then MsgList.Items.Clear;
+  FCurConf := nil;
+  FByConf.Clear;                    // holds references into FMessages: clear first
+  if FOwnsMessages then FMessages.Free;
+  FMessages := nil;
+  FOwnsMessages := False;
+  FreeAndNil(FPackets);
+  FreeAndNil(FBase);
+  FreeAndNil(FPacket);
+  FConfNames := nil;
+  FHistoryNote := '';
+end;
+
+{ Opens the message base for a BBS. If the file is damaged, offers to move it aside
+  and start a new one. Never raises: on failure the reader works without history. }
+function TMainForm.OpenBase(const BbsId: string; out Reason: string): Boolean;
+var
+  Path, Aside, Dummy: string;
+begin
+  FBase := TMessageBase.Open(MessageDir, BbsId, Reason);
+  Path := TMessageBase.FileFor(MessageDir, BbsId);
+  if (FBase = nil) and FileExists(Path) and SqliteReady(Dummy) then
+  begin
+    Screen.Cursor := crDefault;
+    if MessageDlg('Saved messages unavailable',
+         Format('The saved-message file for %s could not be used:'#10'%s'#10#10'%s'#10#10 +
+                'Move it aside and start a new one? Messages in the packet you are opening will be saved again; ' +
+                'older history stays in the moved file.', [BbsId, Reason, Path]),
+         mtWarning, [mbYes, mbNo], 0) = mrYes then
+    begin
+      Aside := Path + '.damaged-' + FormatDateTime('yyyymmdd-hhnnss', Now);
+      if RenameFile(Path, Aside) then
+      begin
+        if FileExists(Path + '-journal') then RenameFile(Path + '-journal', Aside + '-journal');
+        FBase := TMessageBase.Open(MessageDir, BbsId, Reason);
+      end
+      else
+        Reason := 'could not move ' + Path + ' aside';
+    end;
+    Screen.Cursor := crHourGlass;
+  end;
+  Result := FBase <> nil;
+end;
+
 procedure TMainForm.LoadPacket(const Path: string);
 var
   P: TQwkPacket;
-  M: TQwkMessage;
-  L: TList<TQwkMessage>;
-  I, Unread, Normal: Integer;
+  Reason: string;
+  R: TImportResult;
+  Extra: TList<Integer>;
+  C: TQwkConference;
+  Known: TDictionary<Integer, Boolean>;
+  BaseConfs: TQwkConferenceArray;
+  N: Integer;
 begin
   Screen.Cursor := crHourGlass;
   try
@@ -391,54 +493,212 @@ begin
       end;
     end;
 
-    if FState <> nil then FState.Save;
-    FreeAndNil(FState);
-    FreeAndNil(FReplies);
-    FRows.Clear;
-    FCurRow := -1;
-    MsgList.Items.Clear;
-    FPacket.Free;
+    ResetData;
     FPacket := P;
+    FBbsId := P.BbsId;
+    FBbsName := P.Control.BbsName;
+    FControlUser := P.Control.UserName;
+    FReplyName := P.UserName;
+    FDoor := P.DoorName;
+    FQwke := P.SupportsQwke;
+    SetLength(FConfNames, P.Conferences.Count);
+    for N := 0 to P.Conferences.Count - 1 do FConfNames[N] := P.Conferences[N];
 
-    FState := TReadState.Open(StateDir, P.BbsId);
-    FReplies := TReplyStore.Open(ReplyDir, P.BbsId);
-    FByConf.Clear;
-    for M in P.Messages do
+    // Save the packet into the message base and read from there, so older messages show too.
+    if OpenBase(P.BbsId, Reason) then
     begin
-      if not FByConf.TryGetValue(M.Conference, L) then
-      begin
-        L := TList<TQwkMessage>.Create;
-        FByConf.Add(M.Conference, L);
+      try
+        SetStatus('Saving messages...');
+        Application.ProcessMessages;
+        R := FBase.Import(P);
+        FMessages := FBase.LoadMessages;
+        FOwnsMessages := True;
+        FPackets := FBase.LoadPackets;
+        FHistoryNote := Format('%d new saved; %d messages from %d packet(s) in history',
+          [R.Added, FMessages.Count, FPackets.Count]);
+
+        // Conferences only seen in older packets go after the packet's own list.
+        BaseConfs := FBase.LoadConferences;
+        Known := TDictionary<Integer, Boolean>.Create;
+        Extra := TList<Integer>.Create;
+        try
+          for C in FConfNames do Known.AddOrSetValue(C.Number, True);
+          for C in BaseConfs do
+            if not Known.ContainsKey(C.Number) then
+            begin
+              SetLength(FConfNames, Length(FConfNames) + 1);
+              FConfNames[High(FConfNames)] := C;
+              Known.Add(C.Number, True);
+            end;
+        finally
+          Known.Free;
+          Extra.Free;
+        end;
+      except
+        on E: Exception do
+        begin
+          // Anything going wrong with the base: carry on with the packet alone.
+          if FOwnsMessages then FreeAndNil(FMessages);
+          FOwnsMessages := False;
+          FreeAndNil(FPackets);
+          FreeAndNil(FBase);
+          Reason := E.Message;
+        end;
       end;
-      L.Add(M);
+    end;
+    if FMessages = nil then
+    begin
+      FMessages := P.Messages;
+      FOwnsMessages := False;
+      FHistoryNote := 'history off: ' + Reason;
     end;
 
     if DirectoryExists(Path) then FSettings.LastDirectory := ExtractFileDir(ExcludeTrailingPathDelimiter(Path))
     else FSettings.LastDirectory := ExtractFileDir(Path);
     FSettings.Save;
-
-    Caption := Format('%s - %s [%s]', [AppTitle, P.Control.BbsName, P.BbsId]);
-    FCurConf := nil;
-    RebuildConferences;
-
-    Unread := 0; Normal := 0;
-    for I := 0 to FConfs.Count - 1 do
-      if FConfs[I].Kind = ckNormal then begin Inc(Unread, FConfs[I].Unread); Inc(Normal); end;
-    SetStatus(Format('%d messages (%d unread) in %d conferences  |  user %s  |  %s',
-      [P.Messages.Count, Unread, Normal, P.UserName, P.DoorName]));
-
-    for I := 0 to FConfs.Count - 1 do
-      if (FConfs[I].Kind = ckNormal) and (FConfs[I].Unread > 0) then begin SelectConf(I); Break; end;
-    if FCurConf = nil then
-      for I := 0 to FConfs.Count - 1 do
-        if FConfs[I].Kind = ckNormal then begin SelectConf(I); Break; end;
+    StartReading;
   finally
     Screen.Cursor := crDefault;
   end;
 
   if P.Warnings.Count > 0 then
     MessageDlg('Packet opened with warnings', P.Warnings.Text, mtWarning, [mbOK], 0);
-  if FSettings.AutoCollect then CollectTaglinesFrom(P);
+  if FSettings.AutoCollect then CollectTaglinesFrom(P.Messages, P.BbsId);
+end;
+
+{ Reads a BBS's saved messages without a packet. }
+procedure TMainForm.OpenSaved(const BbsId: string);
+var
+  Reason: string;
+  M: TQwkMessage;
+  Known: TDictionary<Integer, Boolean>;
+  C: TQwkConference;
+begin
+  Screen.Cursor := crHourGlass;
+  try
+    ResetData;
+    if not OpenBase(BbsId, Reason) then
+    begin
+      Screen.Cursor := crDefault;
+      Caption := AppTitle;
+      RebuildConferences;
+      ClearView;
+      SetStatus('Could not open saved messages.');
+      MessageDlg('Saved messages', 'The saved messages for ' + BbsId + ' could not be opened:'#10 + Reason,
+        mtError, [mbOK], 0);
+      Exit;
+    end;
+    try
+      FMessages := FBase.LoadMessages;
+      FOwnsMessages := True;
+      FPackets := FBase.LoadPackets;
+    except
+      on E: Exception do
+      begin
+        ResetData;
+        Screen.Cursor := crDefault;
+        RebuildConferences;
+        ClearView;
+        MessageDlg('Saved messages', 'The saved messages for ' + BbsId + ' could not be read:'#10 + E.Message,
+          mtError, [mbOK], 0);
+        Exit;
+      end;
+    end;
+
+    FBbsId := UpperCase(BbsId);
+    FBbsName := FBase.GetMeta('bbs_name');
+    if FBbsName = '' then FBbsName := FBbsId;
+    FControlUser := FBase.GetMeta('user_name');
+    FReplyName := FBase.GetMeta('reply_name');
+    FDoor := FBase.GetMeta('door');
+    FQwke := FBase.GetMeta('qwke') = '1';
+    FConfNames := FBase.LoadConferences;
+    Known := TDictionary<Integer, Boolean>.Create;
+    try
+      for C in FConfNames do Known.AddOrSetValue(C.Number, True);
+      for M in FMessages do
+        if not Known.ContainsKey(M.Conference) then
+        begin
+          Known.Add(M.Conference, True);
+          C.Number := M.Conference;
+          C.Name := 'Conference ' + IntToStr(M.Conference);
+          SetLength(FConfNames, Length(FConfNames) + 1);
+          FConfNames[High(FConfNames)] := C;
+        end;
+    finally
+      Known.Free;
+    end;
+    FHistoryNote := Format('saved messages only (no packet open): %d messages from %d packet(s)',
+      [FMessages.Count, FPackets.Count]);
+    StartReading;
+  finally
+    Screen.Cursor := crDefault;
+  end;
+end;
+
+{ Shared by LoadPacket and OpenSaved once FMessages and the BBS details are set. }
+procedure TMainForm.StartReading;
+var
+  M: TQwkMessage;
+  L: TList<TQwkMessage>;
+  I, Unread, Normal: Integer;
+begin
+  FState := TReadState.Open(StateDir, FBbsId);
+  FReplies := TReplyStore.Open(ReplyDir, FBbsId);
+  for M in FMessages do
+  begin
+    if not FByConf.TryGetValue(M.Conference, L) then
+    begin
+      L := TList<TQwkMessage>.Create;
+      FByConf.Add(M.Conference, L);
+    end;
+    L.Add(M);
+  end;
+
+  Caption := Format('%s - %s [%s]', [AppTitle, FBbsName, FBbsId]);
+  FCurConf := nil;
+  RebuildConferences;
+
+  Unread := 0; Normal := 0;
+  for I := 0 to FConfs.Count - 1 do
+    if FConfs[I].Kind = ckNormal then begin Inc(Unread, FConfs[I].Unread); Inc(Normal); end;
+  SetStatus(Format('%d messages (%d unread) in %d conferences  |  user %s  |  %s  |  %s',
+    [FMessages.Count, Unread, Normal, FReplyName, FDoor, FHistoryNote]));
+
+  for I := 0 to FConfs.Count - 1 do
+    if (FConfs[I].Kind = ckNormal) and (FConfs[I].Unread > 0) then begin SelectConf(I); Break; end;
+  if FCurConf = nil then
+    for I := 0 to FConfs.Count - 1 do
+      if FConfs[I].Kind = ckNormal then begin SelectConf(I); Break; end;
+  if FCurConf = nil then ClearView;
+end;
+
+function TMainForm.ConfName(Number: Integer): string;
+var
+  C: TQwkConference;
+begin
+  for C in FConfNames do
+    if C.Number = Number then Exit(C.Name);
+  Result := 'Conference ' + IntToStr(Number);
+end;
+
+{ A message body, from the message base or the packet. A read error shows in the
+  message pane instead of stopping the program. }
+function TMainForm.BodyOf(M: TQwkMessage): TParsedBody;
+begin
+  try
+    if (M.DbId > 0) and (FBase <> nil) then Result := ParseBody(FBase.LoadBody(M.DbId))
+    else if FPacket <> nil then Result := FPacket.Body(M)
+    else Result := Default(TParsedBody);
+  except
+    on E: Exception do
+    begin
+      Result := Default(TParsedBody);
+      Result.Text := '[This message could not be read from the saved-message file: ' + E.Message + ']'#10#10 +
+                     '[If this keeps happening, delete ' + TMessageBase.FileFor(MessageDir, FBbsId) +
+                     ' and reopen the packet.]';
+    end;
+  end;
 end;
 
 procedure TMainForm.RebuildConferences;
@@ -456,19 +716,19 @@ begin
   if HadOld then begin OldKind := FCurConf.Kind; OldNumber := FCurConf.Number; end;
   FCurConf := nil;
   FConfs.Clear;
-  if FPacket = nil then begin ConfList.Items.Clear; Exit; end;
+  if not HasData then begin ConfList.Items.Clear; Exit; end;
 
   E := TConfEntry.Create;
   E.Kind := ckReplies; E.Number := -1; E.Name := 'Reply Queue'; E.Total := FReplies.Items.Count;
   FConfs.Add(E);
-  if FPacket.TextFileNames.Count > 0 then
+  if (FPacket <> nil) and (FPacket.TextFileNames.Count > 0) then
   begin
     E := TConfEntry.Create;
     E.Kind := ckFiles; E.Number := -2; E.Name := 'Packet Files'; E.Total := FPacket.TextFileNames.Count;
     FConfs.Add(E);
   end;
 
-  for C in FPacket.Conferences do
+  for C in FConfNames do
   begin
     if not FByConf.TryGetValue(C.Number, L) then L := nil;
     if (L = nil) and not FSettings.ShowEmptyConfs then Continue;
@@ -505,8 +765,8 @@ end;
 
 function TMainForm.IsPersonal(M: TQwkMessage): Boolean;
 begin
-  Result := (FPacket <> nil) and
-            (SameText(M.ToName, FPacket.Control.UserName) or SameText(M.ToName, FPacket.UserName));
+  Result := HasData and
+            (SameText(M.ToName, FControlUser) or SameText(M.ToName, FReplyName));
 end;
 
 procedure TMainForm.LoadRows(KeepMsg: TQwkMessage; const KeepReplyId: string);
@@ -520,7 +780,7 @@ var
 begin
   FRows.Clear;
   FCurRow := -1;
-  if (FCurConf <> nil) and (FPacket <> nil) then
+  if (FCurConf <> nil) and HasData then
     case FCurConf.Kind of
       ckReplies:
         for Rep in FReplies.Items do
@@ -633,17 +893,18 @@ var
   K: TKludge;
   I: Integer;
   Info: string;
+  PI: TPacketInfo;
 begin
   FCurRow := Index;
   R := CurrentRow;
-  if (R = nil) or (FPacket = nil) then begin ClearView; Exit; end;
+  if (R = nil) or not HasData then begin ClearView; Exit; end;
   FCurRow := Index;
 
   case R.Kind of
     rkMessage:
       begin
         M := R.Msg;
-        B := FPacket.Body(M);
+        B := BodyOf(M);
         Lines := nil;
         if FSettings.ShowKludges and (Length(B.Kludges) > 0) then
         begin
@@ -663,15 +924,17 @@ begin
         LbSubject.Caption := M.Subject;
         if M.Date <> 0 then LbDate.Caption := FormatDateTime('ddd, d mmm yyyy  hh:nn', M.Date)
         else LbDate.Caption := M.RawDate + ' ' + M.RawTime;
-        Info := Format('#%d in %s', [M.Number, FPacket.ConferenceName(M.Conference)]);
+        Info := Format('#%d in %s', [M.Number, ConfName(M.Conference)]);
         if M.ReplyTo > 0 then Info := Info + Format('  |  reply to #%d', [M.ReplyTo]);
         if M.IsPrivate then Info := Info + '  |  private';
+        if (FPackets <> nil) and FPackets.TryGetValue(M.PacketId, PI) then
+          Info := Info + Format('  |  from %s, packet of %s', [PI.FileName, PI.PacketDate]);
         LbInfo.Caption := Info;
 
         if MarkRead and R.Unread then
         begin
           R.Unread := False;
-          FState.SetRead(M, True);
+          FState.SetRead(M, True); StateChanged;
           if (FCurConf <> nil) and (FCurConf.Kind = ckNormal) then Dec(FCurConf.Unread);
           RefreshRow(Index);
         end;
@@ -683,7 +946,7 @@ begin
         LbTo.Caption := R.Reply.ToName;
         LbSubject.Caption := R.Reply.Subject;
         LbDate.Caption := FormatDateTime('ddd, d mmm yyyy  hh:nn', R.Reply.Created);
-        Info := 'Queued for ' + FPacket.ConferenceName(R.Reply.Conference);
+        Info := 'Queued for ' + ConfName(R.Reply.Conference);
         if R.Reply.ReplyTo > 0 then Info := Info + Format('  |  reply to #%d', [R.Reply.ReplyTo]);
         if R.Reply.IsPrivate then Info := Info + '  |  private';
         LbInfo.Caption := Info + '  |  not sent until you export a .REP';
@@ -733,7 +996,7 @@ begin
       begin
         if R.Reply.IsPrivate then Item.Caption := '*' else Item.Caption := '';
         if R.Reply.ReplyTo > 0 then Item.SubItems.Add('>' + IntToStr(R.Reply.ReplyTo)) else Item.SubItems.Add('new');
-        Item.SubItems.Add(FPacket.ConferenceName(R.Reply.Conference));
+        Item.SubItems.Add(ConfName(R.Reply.Conference));
         Item.SubItems.Add(R.Reply.ToName);
         Item.SubItems.Add(R.Reply.Subject);
         Item.SubItems.Add(FormatDateTime('yyyy-mm-dd hh:nn', R.Reply.Created));
@@ -848,7 +1111,7 @@ var
   D: TSaveDialog;
   N: Integer;
 begin
-  if FPacket = nil then Exit;
+  if not HasData then Exit;
   if FReplies.Items.Count = 0 then
   begin
     MessageDlg('Export replies', 'There are no queued replies for this BBS.', mtInformation, [mbOK], 0);
@@ -857,7 +1120,7 @@ begin
   D := TSaveDialog.Create(Self);
   try
     D.Title := 'Save reply packet';
-    D.FileName := FPacket.BbsId + '.REP';
+    D.FileName := FBbsId + '.REP';
     D.DefaultExt := 'REP';
     D.Filter := 'QWK reply packet|*.rep;*.REP';
     D.Options := D.Options + [ofOverwritePrompt];
@@ -865,7 +1128,7 @@ begin
     else D.InitialDir := FSettings.LastDirectory;
     if not D.Execute then Exit;
     try
-      WriteRepFile(D.FileName, FPacket.BbsId, FReplies.Items, FPacket.SupportsQwke);
+      WriteRepFile(D.FileName, FBbsId, FReplies.Items, FQwke);
     except
       on E: Exception do
       begin
@@ -905,7 +1168,7 @@ procedure TMainForm.CmdNextUnread(Sender: TObject);
 var
   I, Start, CI, K: Integer;
 begin
-  if FPacket = nil then Exit;
+  if not HasData then Exit;
   Start := FCurRow + 1;
   for I := Start to FRows.Count - 1 do
     if FRows[I].Unread then begin SelectRow(I); Exit; end;
@@ -925,7 +1188,7 @@ begin
   R := CurrentRow;
   if (R = nil) or (R.Kind <> rkMessage) or R.Unread then Exit;
   R.Unread := True;
-  FState.SetRead(R.Msg, False);
+  FState.SetRead(R.Msg, False); StateChanged;
   if (FCurConf <> nil) and (FCurConf.Kind = ckNormal) then Inc(FCurConf.Unread);
   RefreshRow(FCurRow);
 end;
@@ -937,16 +1200,13 @@ begin
   R := CurrentRow;
   if (R = nil) or (R.Kind <> rkMessage) then Exit;
   R.Marked := not R.Marked;
-  FState.SetMarked(R.Msg, R.Marked);
+  FState.SetMarked(R.Msg, R.Marked); StateChanged;
   RefreshRow(FCurRow);
 end;
 
 function TMainForm.ConfArray: TQwkConferenceArray;
-var
-  I: Integer;
 begin
-  SetLength(Result, FPacket.Conferences.Count);
-  for I := 0 to FPacket.Conferences.Count - 1 do Result[I] := FPacket.Conferences[I];
+  Result := Copy(FConfNames);
 end;
 
 function TMainForm.Taglines: TTaglineStore;
@@ -979,7 +1239,7 @@ begin
   if Taglines.Count > 0 then TagFunc := RandomTagline else TagFunc := nil;
 
   F := TReplyForm.CreateEditor(Self, Title, ConfArray, Conference, ToName, Subject, IsPrivate, Text, Caret,
-    FPacket.SupportsQwke, TagFunc);
+    FQwke, TagFunc);
   try
     if F.ShowModal <> mrOk then Exit;
     R := TReplyMessage.Create;
@@ -990,7 +1250,7 @@ begin
     end;
     R.Conference := F.Conference;
     R.ToName := F.ToName;
-    R.FromName := FPacket.UserName;
+    R.FromName := FReplyName;
     R.Subject := F.Subject;
     R.IsPrivate := F.IsPrivate;
     R.ReplyTo := ReplyTo;
@@ -1010,19 +1270,19 @@ var
   M: TQwkMessage;
 begin
   R := CurrentRow;
-  if (FPacket = nil) or (R = nil) or (R.Kind <> rkMessage) then Exit;
+  if not HasData or (R = nil) or (R.Kind <> rkMessage) then Exit;
   M := R.Msg;
   EditReply(Format('Reply to #%d', [M.Number]), M.Conference, M.FromName, ReSubject(M.Subject), M.IsPrivate,
-    M.Number, QuoteMessage(M.FromName, M.ToName, StripCodes(FPacket.Body(M).Text)) + #10, nil);
+    M.Number, QuoteMessage(M.FromName, M.ToName, StripCodes(BodyOf(M).Text)) + #10, nil);
 end;
 
 procedure TMainForm.CmdNew(Sender: TObject);
 var
   Conf: Integer;
 begin
-  if FPacket = nil then Exit;
+  if not HasData then Exit;
   if (FCurConf <> nil) and (FCurConf.Kind = ckNormal) then Conf := FCurConf.Number
-  else if FPacket.Conferences.Count > 0 then Conf := FPacket.Conferences[0].Number
+  else if Length(FConfNames) > 0 then Conf := FConfNames[0].Number
   else Conf := 0;
   EditReply('New Message', Conf, 'All', '', False, 0, '', nil);
 end;
@@ -1056,8 +1316,8 @@ var
   Found, Prompt, Text: string;
 begin
   R := CurrentRow;
-  if (FPacket = nil) or (R = nil) or (R.Kind <> rkMessage) then Exit;
-  Found := FindTagline(StripCodes(FPacket.Body(R.Msg).Text));
+  if not HasData or (R = nil) or (R.Kind <> rkMessage) then Exit;
+  Found := FindTagline(StripCodes(BodyOf(R.Msg).Text));
   if Found = '' then Prompt := 'No tagline was found in this message. Type or paste one to save it:'
   else if Taglines.Contains(Found) then Prompt := 'This tagline is already in your file. Edit it to save a variant:'
   else Prompt := 'Save this tagline? You can edit it first.';
@@ -1071,7 +1331,7 @@ begin
     SetStatus('That tagline is already in your file.');
 end;
 
-procedure TMainForm.CollectTaglinesFrom(P: TQwkPacket);
+procedure TMainForm.CollectTaglinesFrom(List: TQwkMessageList; const What: string);
 var
   M: TQwkMessage;
   Found: TStringList;
@@ -1083,23 +1343,88 @@ begin
   try
     SetStatus('Collecting taglines...');
     Application.ProcessMessages;
-    for M in P.Messages do
+    for M in List do
     begin
-      T := FindTagline(StripCodes(P.Body(M).Text));
+      T := FindTagline(StripCodes(BodyOf(M).Text));
       if T <> '' then Found.Add(T);
     end;
     Added := Taglines.AddMany(Found);
     SetStatus(Format('Found %d taglines in %s; %d new. %d in %s',
-      [Found.Count, P.BbsId, Added, Taglines.Count, Taglines.Path]));
+      [Found.Count, What, Added, Taglines.Count, Taglines.Path]));
   finally
     Found.Free;
     Screen.Cursor := crDefault;
   end;
 end;
 
+{ Collects from everything being shown: the whole message history when it is available. }
 procedure TMainForm.CmdCollectTaglines(Sender: TObject);
 begin
-  if FPacket <> nil then CollectTaglinesFrom(FPacket);
+  if not HasData then Exit;
+  if FBase <> nil then CollectTaglinesFrom(FMessages, FBbsId + ' (all saved messages)')
+  else CollectTaglinesFrom(FMessages, FBbsId);
+end;
+
+{ Lets the user pick one of the BBSes that have saved messages. }
+procedure TMainForm.CmdOpenSaved(Sender: TObject);
+var
+  Ids: TStringList;
+  F: TForm;
+  LB: TListBox;
+  Ok, Cancel: TButton;
+  Bottom: TPanel;
+begin
+  Ids := TStringList.Create;
+  try
+    TMessageBase.ListBases(MessageDir, Ids);
+    Ids.Sort;
+    if Ids.Count = 0 then
+    begin
+      MessageDlg('Saved messages', 'No messages have been saved yet. Open a packet first; its messages are ' +
+        'saved automatically.'#10#10'Saved messages are kept in:'#10 + MessageDir, mtInformation, [mbOK], 0);
+      Exit;
+    end;
+
+    F := TForm.CreateNew(Self);
+    try
+      F.Caption := 'Open saved messages';
+      F.Width := 360;
+      F.Height := 360;
+      F.Position := poOwnerFormCenter;
+      Bottom := TPanel.Create(F);
+      Bottom.Parent := F;
+      Bottom.Align := alBottom;
+      Bottom.Height := 46;
+      Bottom.BevelOuter := bvNone;
+      Cancel := TButton.Create(F);
+      Cancel.Parent := Bottom;
+      Cancel.Caption := 'Cancel';
+      Cancel.ModalResult := mrCancel;
+      Cancel.Cancel := True;
+      Cancel.SetBounds(Bottom.ClientWidth - 100, 10, 88, 28);
+      Cancel.Anchors := [akTop, akRight];
+      Ok := TButton.Create(F);
+      Ok.Parent := Bottom;
+      Ok.Caption := 'Open';
+      Ok.ModalResult := mrOk;
+      Ok.Default := True;
+      Ok.SetBounds(Bottom.ClientWidth - 196, 10, 88, 28);
+      Ok.Anchors := [akTop, akRight];
+      LB := TListBox.Create(F);
+      LB.Parent := F;
+      LB.Align := alClient;
+      LB.BorderSpacing.Around := 10;
+      LB.Items.Assign(Ids);
+      LB.ItemIndex := Ids.IndexOf(FBbsId);
+      if LB.ItemIndex < 0 then LB.ItemIndex := 0;
+      LB.OnDblClick := nil;
+      if (F.ShowModal = mrOk) and (LB.ItemIndex >= 0) then OpenSaved(LB.Items[LB.ItemIndex]);
+    finally
+      F.Free;
+    end;
+  finally
+    Ids.Free;
+  end;
 end;
 
 procedure TMainForm.CmdOpenTaglines(Sender: TObject);
@@ -1147,7 +1472,7 @@ begin
   FSettings.AutoAppend := MiAutoAppend.Checked;
   FSettings.Save;
 
-  if FPacket = nil then Exit;
+  if not HasData then Exit;
   R := CurrentRow;
   if (R <> nil) and (R.Kind = rkMessage) then Keep := R.Msg else Keep := nil;
   if Sender = MiThreaded then LoadRows(Keep)
