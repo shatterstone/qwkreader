@@ -61,6 +61,7 @@ type
     ConfList, MsgList: TListView;
     View: TAnsiView;
     LeftPanel, MsgPanel: TPanel;
+    ConfHeader, MsgHeader: THeaderBar;
     Status: TPanel;   // a panel rather than TStatusBar so it can be colored
     MiThemeSystem, MiThemeLight, MiThemeDark: TMenuItem;
     LbFrom, LbTo, LbSubject, LbDate, LbInfo: TLabel;
@@ -69,6 +70,7 @@ type
     procedure SaveTimerFired(Sender: TObject);
     procedure StateChanged;
     procedure CmdTheme(Sender: TObject);
+    procedure ColumnsResized(Sender: TObject);
     procedure SystemThemeChanged(Sender: TObject);
     procedure DialogShow(Sender: TObject);
     procedure UpdateThemeMenu;
@@ -329,7 +331,10 @@ begin
   AddCol(ConfList, 'Conference', 180);
   AddCol(ConfList, 'Unread / Total', 95);
   ConfList.OnSelectItem := ConfSelect;
-  with THeaderBar.Create(Self, ConfList) do Parent := LeftPanel;
+  ConfHeader := THeaderBar.Create(Self, ConfList);
+  ConfHeader.Parent := LeftPanel;
+  ConfHeader.SetWidthsText(FSettings.ConfColumns);
+  ConfHeader.OnResized := ColumnsResized;
 
   Split := TSplitter.Create(Self);
   Split.Parent := Self;
@@ -362,7 +367,10 @@ begin
   AddCol(MsgList, 'Date', 130);
   MsgList.OnSelectItem := MsgSelect;
   MsgList.OnDblClick := MsgDblClick;
-  with THeaderBar.Create(Self, MsgList) do Parent := MsgPanel;
+  MsgHeader := THeaderBar.Create(Self, MsgList);
+  MsgHeader.Parent := MsgPanel;
+  MsgHeader.SetWidthsText(FSettings.MsgColumns);
+  MsgHeader.OnResized := ColumnsResized;
 
   Split := TSplitter.Create(Self);
   Split.Parent := Right;
@@ -434,6 +442,13 @@ begin
   if ThemeModeFromName(FSettings.Theme) <> tmSystem then Exit;
   SetThemeMode(tmSystem);
   ApplyTheme(Self);
+end;
+
+procedure TMainForm.ColumnsResized(Sender: TObject);
+begin
+  FSettings.ConfColumns := ConfHeader.WidthsText;
+  FSettings.MsgColumns := MsgHeader.WidthsText;
+  FSettings.Save;
 end;
 
 procedure TMainForm.DialogShow(Sender: TObject);

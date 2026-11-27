@@ -12,6 +12,7 @@ type
   public
     LastDirectory, ReplyDirectory, TaglinesFile: string;
     Theme: string;  // system, light or dark
+    ConfColumns, MsgColumns: string;  // column widths, "w1,w2,..."
     Threaded, UseColors, ShowEmptyConfs, ShowKludges, AutoCollect, AutoAppend: Boolean;
     procedure Load;
     procedure Save;
@@ -74,6 +75,8 @@ begin
     ShowEmptyConfs := Ini.ReadBool('View', 'ShowEmptyConferences', False);
     ShowKludges := Ini.ReadBool('View', 'ShowKludges', False);
     Theme := Ini.ReadString('View', 'Theme', 'system');
+    ConfColumns := Ini.ReadString('Columns', 'Conferences', '');
+    MsgColumns := Ini.ReadString('Columns', 'Messages', '');
     AutoCollect := Ini.ReadBool('Taglines', 'CollectAutomatically', False);
     AutoAppend := Ini.ReadBool('Taglines', 'AddToNewReplies', False);
   finally
@@ -96,6 +99,8 @@ begin
     Ini.WriteBool('View', 'ShowEmptyConferences', ShowEmptyConfs);
     Ini.WriteBool('View', 'ShowKludges', ShowKludges);
     Ini.WriteString('View', 'Theme', Theme);
+    Ini.WriteString('Columns', 'Conferences', ConfColumns);
+    Ini.WriteString('Columns', 'Messages', MsgColumns);
     Ini.WriteBool('Taglines', 'CollectAutomatically', AutoCollect);
     Ini.WriteBool('Taglines', 'AddToNewReplies', AutoAppend);
     Ini.UpdateFile;

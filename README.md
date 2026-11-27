@@ -56,7 +56,8 @@ and **Ctrl+C** to copy the message text.
 **View > Theme**: Use System Setting (default; follows Windows' light/dark app setting, live), Light or
 Dark. On Windows, dark covers the title bar, menus, lists, scrollbars, buttons and the reply editor
 (`apptheme.pas`); standard message boxes and file dialogs stay Windows-standard. The column headings are
-drawn by QwkReader (`headerbar.pas`) so they follow the theme, which means columns have fixed widths.
+drawn by QwkReader (`headerbar.pas`) so they follow the theme; drag a divider to resize a column (widths are
+saved in `settings.ini`).
 
 ### To do
 
