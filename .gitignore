@@ -3,3 +3,11 @@ obj/
 *.user
 .vs/
 publish/
+
+# Free Pascal / Lazarus build output
+lib/
+*.res
+*.lps
+*.compiled
+*.o
+*.ppu

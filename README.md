@@ -1,7 +1,37 @@
 # QwkReader
 
 A graphical offline mail reader for BBS QWK packets, in the tradition of Blue Wave, SLMR and
-MultiMail. C# / .NET 8 with Avalonia, so it runs on Windows, Linux and macOS.
+MultiMail.
+
+There are two implementations while the port finishes:
+
+- **`pascal/`: Free Pascal + Lazarus (the future of the project).** Native on Windows, Linux and macOS.
+- `src/`: the original C# / .NET 8 / Avalonia version.
+
+## Pascal version
+
+Lazarus 4.8 / FPC 3.2.2 are installed in `D:\lazarus`.
+
+```powershell
+D:\lazarus\lazbuild.exe pascal\app\qwkreader.lpi      # GUI  -> pascal\app\bin\qwkreader.exe
+.\pascal\build-dump.ps1                               # CLI  -> pascal\qwkdump\bin\qwkdump.exe
+```
+
+`qwkreader.exe` is a single ~2 MB file with no runtime to install. The project opens in the
+Lazarus IDE too (`pascal\app\qwkreader.lpi`); the forms are built in code rather than `.lfm` files.
+
+| Folder | What it is |
+|---|---|
+| `pascal/core` | Packet library: ZIP reading with damaged-archive recovery (`qwkarchive`), CONTROL.DAT / DOOR.ID / TOREADER.EXT / HEADERS.DAT (`qwkcontrol`), MESSAGES.DAT (`qwkmessages`, `qwkpacket`), CP437 (`qwkcp437`), body/kludge parsing (`qwktext`), color codes to a character grid (`qwkcolors`), threading, quoting and REP writing (`qwkreplies`), taglines, read-state and reply-queue storage |
+| `pascal/app` | Lazarus GUI. `ansiview` draws messages as a true 80-column CP437 grid; block and shade characters are painted solid so ANSI art has no gaps. If a Px437 IBM VGA font (from the Ultimate Oldschool PC Font Pack) is installed, it is used automatically |
+| `pascal/qwkdump` | Command-line test tool, same options as the C# one |
+
+Settings (`settings.ini`), read flags, queued replies (one text file each) and `taglines.txt` live in
+`%APPDATA%\QwkReader` (override with `QWKREADER_HOME`). The taglines file is shared with the C# version.
+Keys are the same as below, plus **Space** to page through a message and then jump to the next unread one,
+and **Ctrl+C** to copy the message text.
+
+## C# version
 
 ## Build and run
 
