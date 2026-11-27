@@ -19,7 +19,7 @@ type
     CbConf: TComboBox;
     EdTo, EdSubject: TEdit;
     CkPrivate: TCheckBox;
-    LbWarning, LbError: TLabel;
+    LbWarning, LbError, LbPrivate: TLabel;
     Memo: TMemo;
     BtnTagline, BtnSave, BtnCancel: TButton;
     FCaret: Integer;
@@ -27,6 +27,7 @@ type
     procedure TaglineClick(Sender: TObject);
     procedure DoCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure DoShow(Sender: TObject);
+    procedure PrivateLabelClick(Sender: TObject);
     function GetConference: Integer;
     function GetBody: string;
   public
@@ -42,7 +43,7 @@ type
 
 implementation
 
-uses LazUTF8, AnsiView;
+uses LazUTF8, AnsiView, AppTheme;
 
 const
   QwkFieldLength = 25;
@@ -106,18 +107,28 @@ begin
   EdSubject.Text := Subject;
   EdSubject.OnChange := FieldChanged;
 
+  // The caption is a separate label: Windows draws checkbox text black even on a dark theme.
   CkPrivate := TCheckBox.Create(Self);
   CkPrivate.Parent := Top;
-  CkPrivate.Caption := 'Private';
+  CkPrivate.Caption := '';
   CkPrivate.Left := 100;
   CkPrivate.Top := 114;
+  CkPrivate.Width := 20;
   CkPrivate.Checked := IsPrivate;
+  LbPrivate := TLabel.Create(Self);
+  LbPrivate.Parent := Top;
+  LbPrivate.Caption := 'Private';
+  LbPrivate.Left := 122;
+  LbPrivate.Top := 116;
+  LbPrivate.FocusControl := CkPrivate;
+  LbPrivate.OnClick := PrivateLabelClick;
 
   LbWarning := TLabel.Create(Self);
   LbWarning.Parent := Top;
   LbWarning.Left := 190;
   LbWarning.Top := 116;
   LbWarning.Font.Color := $0030A0E0;
+  LbWarning.Tag := TagKeepColor;
 
   Bottom := TPanel.Create(Self);
   Bottom.Parent := Self;
@@ -159,6 +170,7 @@ begin
   LbError.Left := 12;
   LbError.Top := 16;
   LbError.Font.Color := $006060FF;
+  LbError.Tag := TagKeepColor;
 
   Memo := TMemo.Create(Self);
   Memo.Parent := Self;
@@ -175,10 +187,16 @@ begin
   FieldChanged(nil);
 end;
 
+procedure TReplyForm.PrivateLabelClick(Sender: TObject);
+begin
+  CkPrivate.Checked := not CkPrivate.Checked;
+end;
+
 procedure TReplyForm.DoShow(Sender: TObject);
 var
   Len: Integer;
 begin
+  ApplyTheme(Self);
   Memo.SetFocus;
   Len := UTF8Length(Memo.Text);
   if (FCaret >= 0) then Memo.SelStart := UTF8Length(Copy(Memo.Text, 1, FCaret))

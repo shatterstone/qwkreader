@@ -10,7 +10,7 @@ uses
   Classes, SysUtils, Generics.Collections, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ComCtrls, Menus,
   Dialogs, LCLType, Clipbrd,
   QwkControl, QwkMessages, QwkPacket, QwkReplies, QwkStorage, QwkTaglines, QwkBase, QwkText,
-  AppConfig, AnsiView, ReplyForm;
+  AppConfig, AnsiView, ReplyForm, AppTheme, HeaderBar;
 
 type
   TConfKind = (ckNormal, ckReplies, ckFiles);
@@ -60,12 +60,18 @@ type
 
     ConfList, MsgList: TListView;
     View: TAnsiView;
-    Status: TStatusBar;
+    LeftPanel, MsgPanel: TPanel;
+    Status: TPanel;   // a panel rather than TStatusBar so it can be colored
+    MiThemeSystem, MiThemeLight, MiThemeDark: TMenuItem;
     LbFrom, LbTo, LbSubject, LbDate, LbInfo: TLabel;
     MiThreaded, MiColors, MiKludges, MiEmpty, MiAutoCollect, MiAutoAppend: TMenuItem;
 
     procedure SaveTimerFired(Sender: TObject);
     procedure StateChanged;
+    procedure CmdTheme(Sender: TObject);
+    procedure SystemThemeChanged(Sender: TObject);
+    procedure DialogShow(Sender: TObject);
+    procedure UpdateThemeMenu;
     procedure BuildUi;
     procedure BuildMenu;
     function AddItem(Parent: TMenuItem; const Caption: string; Handler: TNotifyEvent;
@@ -102,8 +108,6 @@ type
     procedure FillMsg(Item: TListItem; R: TRow);
     procedure ConfSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
     procedure MsgSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
-    procedure ListCustomDraw(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState; var DefaultDraw: Boolean);
-    procedure ListCustomDrawSub(Sender: TCustomListView; Item: TListItem; SubItem: Integer; State: TCustomDrawState; var DefaultDraw: Boolean);
     procedure MsgDblClick(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
@@ -151,6 +155,7 @@ begin
   inherited CreateNew(AOwner);
   FSettings := TAppSettings.Create;
   FSettings.Load;
+  SetThemeMode(ThemeModeFromName(FSettings.Theme));
   FByConf := TObjectDictionary<Integer, TList<TQwkMessage>>.Create([doOwnsValues]);
   FConfs := TObjectList<TConfEntry>.Create(True);
   FRows := TObjectList<TRow>.Create(True);
@@ -197,7 +202,7 @@ end;
 procedure TMainForm.BuildMenu;
 var
   M: TMainMenu;
-  Top: TMenuItem;
+  Top, Sub2: TMenuItem;
 
   function Sub(const Caption: string): TMenuItem;
   begin
@@ -253,6 +258,15 @@ begin
   MiColors := Check(Top, '&Colors', FSettings.UseColors);
   MiKludges := Check(Top, 'Show &Kludge Lines', FSettings.ShowKludges);
   MiEmpty := Check(Top, 'Show &Empty Conferences', FSettings.ShowEmptyConfs);
+  AddItem(Top, '-', nil);
+  Sub2 := AddItem(Top, 'T&heme', nil);
+  MiThemeSystem := AddItem(Sub2, 'Use &System Setting', CmdTheme);
+  MiThemeLight := AddItem(Sub2, '&Light', CmdTheme);
+  MiThemeDark := AddItem(Sub2, '&Dark', CmdTheme);
+  MiThemeSystem.RadioItem := True; MiThemeSystem.GroupIndex := 1;
+  MiThemeLight.RadioItem := True;  MiThemeLight.GroupIndex := 1;
+  MiThemeDark.RadioItem := True;   MiThemeDark.GroupIndex := 1;
+  UpdateThemeMenu;
 
   Top := Sub('&Help');
   AddItem(Top, '&About QwkReader', CmdAbout);
@@ -282,6 +296,7 @@ var
     T.Left := 12;
     T.Top := Y;
     T.Font.Color := clGrayText;
+    T.Tag := TagSubtle;
     Result := TLabel.Create(Self);
     Result.Parent := Header;
     Result.Left := 80;
@@ -290,14 +305,23 @@ var
   end;
 
 begin
-  Status := TStatusBar.Create(Self);
+  Status := TPanel.Create(Self);
   Status.Parent := Self;
-  Status.SimplePanel := True;
+  Status.Align := alBottom;
+  Status.Height := 24;
+  Status.BevelOuter := bvNone;
+  Status.Alignment := taLeftJustify;
+  Status.BorderSpacing.Left := 8;
+
+  LeftPanel := TPanel.Create(Self);
+  LeftPanel.Parent := Self;
+  LeftPanel.Align := alLeft;
+  LeftPanel.Width := 290;
+  LeftPanel.BevelOuter := bvNone;
 
   ConfList := TListView.Create(Self);
-  ConfList.Parent := Self;
-  ConfList.Align := alLeft;
-  ConfList.Width := 290;
+  ConfList.Parent := LeftPanel;
+  ConfList.Align := alClient;
   ConfList.ViewStyle := vsReport;
   ConfList.ReadOnly := True;
   ConfList.RowSelect := True;
@@ -305,23 +329,27 @@ begin
   AddCol(ConfList, 'Conference', 180);
   AddCol(ConfList, 'Unread / Total', 95);
   ConfList.OnSelectItem := ConfSelect;
-  ConfList.OnCustomDrawItem := ListCustomDraw;
-  ConfList.OnCustomDrawSubItem := ListCustomDrawSub;
+  with THeaderBar.Create(Self, ConfList) do Parent := LeftPanel;
 
   Split := TSplitter.Create(Self);
   Split.Parent := Self;
   Split.Align := alLeft;
-  Split.Left := ConfList.Width + 1;
+  Split.Left := LeftPanel.Width + 1;
 
   Right := TPanel.Create(Self);
   Right.Parent := Self;
   Right.Align := alClient;
   Right.BevelOuter := bvNone;
 
+  MsgPanel := TPanel.Create(Self);
+  MsgPanel.Parent := Right;
+  MsgPanel.Align := alTop;
+  MsgPanel.Height := 320;
+  MsgPanel.BevelOuter := bvNone;
+
   MsgList := TListView.Create(Self);
-  MsgList.Parent := Right;
-  MsgList.Align := alTop;
-  MsgList.Height := 320;
+  MsgList.Parent := MsgPanel;
+  MsgList.Align := alClient;
   MsgList.ViewStyle := vsReport;
   MsgList.ReadOnly := True;
   MsgList.RowSelect := True;
@@ -334,18 +362,17 @@ begin
   AddCol(MsgList, 'Date', 130);
   MsgList.OnSelectItem := MsgSelect;
   MsgList.OnDblClick := MsgDblClick;
-  MsgList.OnCustomDrawItem := ListCustomDraw;
-  MsgList.OnCustomDrawSubItem := ListCustomDrawSub;
+  with THeaderBar.Create(Self, MsgList) do Parent := MsgPanel;
 
   Split := TSplitter.Create(Self);
   Split.Parent := Right;
   Split.Align := alTop;
-  Split.Top := MsgList.Height + 1;
+  Split.Top := MsgPanel.Height + 1;
 
   Header := TPanel.Create(Self);
   Header.Parent := Right;
   Header.Align := alTop;
-  Header.Top := MsgList.Height + 10;
+  Header.Top := MsgPanel.Height + 10;
   Header.Height := 92;
   Header.BevelOuter := bvNone;
   LbFrom := HeaderLabel('From', 8, True);
@@ -353,6 +380,7 @@ begin
   LbSubject := HeaderLabel('Subject', 44, True);
   LbInfo := HeaderLabel('', 66, False);
   LbInfo.Font.Color := clGrayText;
+  LbInfo.Tag := TagSubtle;
   LbDate := TLabel.Create(Self);
   LbDate.Parent := Header;
   LbDate.Anchors := [akTop, akRight];
@@ -369,7 +397,48 @@ end;
 
 procedure TMainForm.FormShow(Sender: TObject);
 begin
+  InstallMainWindowHooks(Self, SystemThemeChanged);
+  ApplyTheme(Self);
   if FPendingOpen <> '' then Application.QueueAsyncCall(OpenPending, 0);
+end;
+
+{ ---------------------------------------------------------------- theme }
+
+procedure TMainForm.UpdateThemeMenu;
+var
+  M: TThemeMode;
+begin
+  M := ThemeModeFromName(FSettings.Theme);
+  MiThemeSystem.Checked := M = tmSystem;
+  MiThemeLight.Checked := M = tmLight;
+  MiThemeDark.Checked := M = tmDark;
+end;
+
+procedure TMainForm.CmdTheme(Sender: TObject);
+var
+  M: TThemeMode;
+begin
+  if Sender = MiThemeLight then M := tmLight
+  else if Sender = MiThemeDark then M := tmDark
+  else M := tmSystem;
+  FSettings.Theme := ThemeModeName(M);
+  FSettings.Save;
+  UpdateThemeMenu;
+  SetThemeMode(M);
+  ApplyTheme(Self);
+end;
+
+{ Windows' light/dark setting changed; only matters when following the system. }
+procedure TMainForm.SystemThemeChanged(Sender: TObject);
+begin
+  if ThemeModeFromName(FSettings.Theme) <> tmSystem then Exit;
+  SetThemeMode(tmSystem);
+  ApplyTheme(Self);
+end;
+
+procedure TMainForm.DialogShow(Sender: TObject);
+begin
+  ApplyTheme(TCustomForm(Sender));
 end;
 
 procedure TMainForm.OpenPending(Data: PtrInt);
@@ -406,7 +475,7 @@ end;
 
 procedure TMainForm.SetStatus(const S: string);
 begin
-  Status.SimpleText := S;
+  Status.Caption := S;
 end;
 
 { ---------------------------------------------------------------- packet loading }
@@ -1013,31 +1082,6 @@ begin
   end;
 end;
 
-function RowIsBold(Form: TMainForm; Sender: TCustomListView; Index: Integer): Boolean;
-begin
-  Result := False;
-  if Sender = Form.ConfList then
-    Result := (Index >= 0) and (Index < Form.FConfs.Count) and (Form.FConfs[Index].Unread > 0)
-  else if Sender = Form.MsgList then
-    Result := (Index >= 0) and (Index < Form.FRows.Count) and Form.FRows[Index].Unread;
-end;
-
-procedure TMainForm.ListCustomDraw(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState;
-  var DefaultDraw: Boolean);
-begin
-  if RowIsBold(Self, Sender, Item.Index) then Sender.Canvas.Font.Style := [fsBold]
-  else Sender.Canvas.Font.Style := [];
-  if (Sender = ConfList) and (Item.Index < FConfs.Count) and (FConfs[Item.Index].Kind <> ckNormal) then
-    Sender.Canvas.Font.Style := Sender.Canvas.Font.Style + [fsItalic];
-  DefaultDraw := True;
-end;
-
-procedure TMainForm.ListCustomDrawSub(Sender: TCustomListView; Item: TListItem; SubItem: Integer;
-  State: TCustomDrawState; var DefaultDraw: Boolean);
-begin
-  ListCustomDraw(Sender, Item, State, DefaultDraw);
-end;
-
 procedure TMainForm.ConfSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
   if FLoadingList or not Selected or (Item = nil) then Exit;
@@ -1417,7 +1461,7 @@ begin
       LB.Items.Assign(Ids);
       LB.ItemIndex := Ids.IndexOf(FBbsId);
       if LB.ItemIndex < 0 then LB.ItemIndex := 0;
-      LB.OnDblClick := nil;
+      F.OnShow := DialogShow;
       if (F.ShowModal = mrOk) and (LB.ItemIndex >= 0) then OpenSaved(LB.Items[LB.ItemIndex]);
     finally
       F.Free;
