@@ -10,6 +10,8 @@ There are two implementations while the port finishes:
 
 ## Pascal version
 
+Prerequisites and step-by-step build instructions for Windows and Linux: [docs/BUILDING.md](docs/BUILDING.md).
+
 Lazarus 4.8 / FPC 3.2.2 are installed in `D:\lazarus`.
 
 ```powershell
@@ -70,7 +72,8 @@ saved in `settings.ini`).
       (`qwkdump <packet> --import <dir>` reports all of this).
 - [ ] Test in the GUI: Taglines menu (grab / collect / auto-add) and File > Export Replies (.REP); then
       upload a real .REP to a BBS.
-- [ ] Build and try on Linux and macOS.
+- [x] Build and try on Linux (Linux Mint 22.1, GTK 2): done, see docs/BUILDING.md.
+- [ ] Build and try on macOS.
 - [ ] Blue Wave packets; ARJ/LZH packets without extracting first; conference add/drop requests; search.
 - [ ] Decide when to retire the C# version (`src/`) and merge `pascal-port`.
 

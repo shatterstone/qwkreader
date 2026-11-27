@@ -110,6 +110,8 @@ type
     procedure FillMsg(Item: TListItem; R: TRow);
     procedure UpdateCaption;
     procedure DrawRow(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState; var DefaultDraw: Boolean);
+    procedure DrawCell(Sender: TCustomListView; Item: TListItem; SubItem: Integer; State: TCustomDrawState; var DefaultDraw: Boolean);
+    procedure EnsureVisible(LV: TListView; Index: Integer);
     procedure ConfSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
     procedure MsgSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
     procedure MsgDblClick(Sender: TObject);
@@ -334,6 +336,7 @@ begin
   AddCol(ConfList, 'Unread / Total', 95);
   ConfList.OnSelectItem := ConfSelect;
   ConfList.OnCustomDrawItem := DrawRow;
+  {$ifndef windows} ConfList.OnCustomDrawSubItem := DrawCell; {$endif} // GTK draws each cell separately
   ConfHeader := THeaderBar.Create(Self, ConfList);
   ConfHeader.Parent := LeftPanel;
   ConfHeader.SetWidthsText(FSettings.ConfColumns);
@@ -370,6 +373,7 @@ begin
   AddCol(MsgList, 'Date', 130);
   MsgList.OnSelectItem := MsgSelect;
   MsgList.OnCustomDrawItem := DrawRow;
+  {$ifndef windows} MsgList.OnCustomDrawSubItem := DrawCell; {$endif}
   MsgList.OnDblClick := MsgDblClick;
   MsgHeader := THeaderBar.Create(Self, MsgList);
   MsgHeader.Parent := MsgPanel;
@@ -936,7 +940,7 @@ begin
     FCurConf := FConfs[Index];
     LoadRows;
   end;
-  if ConfList.Items.Count > Index then ConfList.Items[Index].MakeVisible(False);
+  if ConfList.Items.Count > Index then EnsureVisible(ConfList, Index);
 end;
 
 procedure TMainForm.SelectRow(Index: Integer);
@@ -944,7 +948,7 @@ begin
   if (Index < 0) or (Index >= FRows.Count) then Exit;
   if MsgList.ItemIndex <> Index then MsgList.ItemIndex := Index; // fires MsgSelect
   if FCurRow <> Index then ShowRow(Index, True);
-  MsgList.Items[Index].MakeVisible(False);
+  EnsureVisible(MsgList, Index);
 end;
 
 { Rewrites the text of one message row and of the current conference's counts. }
@@ -1115,40 +1119,37 @@ begin
 end;
 
 { Both lists draw their own rows: the selected row keeps a solid highlight when
-  another pane has focus (Windows fades it to near-invisible), and unread rows are bold. }
-procedure TMainForm.DrawRow(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState;
-  var DefaultDraw: Boolean);
+  another pane has focus (Windows fades it to near-invisible), and unread rows are bold.
+  Windows asks for whole rows (DrawRow); GTK asks for each cell (DrawRow for the
+  first, DrawCell for the rest), so the painting is shared by PaintCells. }
+procedure PaintCells(Form: TMainForm; LV: TListView; Item: TListItem; R: TRect; FirstCol, LastCol: Integer);
 var
-  LV: TListView;
-  R, CR: TRect;
   I, X: Integer;
+  CR: TRect;
   S: string;
   TS: TTextStyle;
   Bold, Italic: Boolean;
 begin
-  LV := TListView(Sender);
-  R := Item.DisplayRect(drBounds);
   Bold := False;
   Italic := False;
-  if (LV = ConfList) and (Item.Index < FConfs.Count) then
+  if (LV = Form.ConfList) and (Item.Index < Form.FConfs.Count) then
   begin
-    Bold := FConfs[Item.Index].Unread > 0;
-    Italic := FConfs[Item.Index].Kind <> ckNormal;
+    Bold := Form.FConfs[Item.Index].Unread > 0;
+    Italic := Form.FConfs[Item.Index].Kind <> ckNormal;
   end
-  else if (LV = MsgList) and (Item.Index < FRows.Count) then
-    Bold := FRows[Item.Index].Unread;
+  else if (LV = Form.MsgList) and (Item.Index < Form.FRows.Count) then
+    Bold := Form.FRows[Item.Index].Unread;
 
+  LV.Canvas.Font.Assign(LV.Font);
   LV.Canvas.Brush.Style := bsSolid;
   if Item.Selected then
   begin
     LV.Canvas.Brush.Color := ThemeSelBack;
-    LV.Canvas.Font.Assign(LV.Font);
     LV.Canvas.Font.Color := ThemeSelText;
   end
   else
   begin
     LV.Canvas.Brush.Color := ThemeListBack;
-    LV.Canvas.Font.Assign(LV.Font);
     LV.Canvas.Font.Color := ThemeText;
   end;
   LV.Canvas.FillRect(R);
@@ -1163,8 +1164,9 @@ begin
   TS.Opaque := False;
   TS.ShowPrefix := False;
   LV.Canvas.Brush.Style := bsClear;
+
   X := R.Left;
-  for I := 0 to LV.Columns.Count - 1 do
+  for I := FirstCol to LastCol do
   begin
     CR := Types.Rect(X, R.Top, X + LV.Columns[I].Width, R.Bottom);
     if I = 0 then S := Item.Caption
@@ -1175,8 +1177,63 @@ begin
     if CR.Right > CR.Left then LV.Canvas.TextRect(CR, CR.Left, CR.Top, S, TS);
     Inc(X, LV.Columns[I].Width);
   end;
+end;
+
+procedure TMainForm.DrawRow(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState;
+  var DefaultDraw: Boolean);
+var
+  LV: TListView;
+  R: TRect;
+  I, W: Integer;
+begin
+  LV := TListView(Sender);
+  R := Item.DisplayRect(drBounds);
+  {$ifdef windows}
+  W := 0;
+  for I := 0 to LV.Columns.Count - 1 do Inc(W, LV.Columns[I].Width);
+  if R.Right < R.Left + W then R.Right := R.Left + W;
+  PaintCells(Self, LV, Item, R, 0, LV.Columns.Count - 1);
+  {$else}
+  // GTK: this call is for the first cell only; DrawCell does the rest.
+  R.Right := R.Left + LV.Columns[0].Width;
+  PaintCells(Self, LV, Item, R, 0, 0);
+  {$endif}
   DefaultDraw := False;
 end;
+
+procedure TMainForm.DrawCell(Sender: TCustomListView; Item: TListItem; SubItem: Integer;
+  State: TCustomDrawState; var DefaultDraw: Boolean);
+var
+  LV: TListView;
+  R: TRect;
+  I: Integer;
+begin
+  LV := TListView(Sender);
+  if (SubItem < 1) or (SubItem >= LV.Columns.Count) then Exit;
+  R := Item.DisplayRect(drBounds);
+  for I := 0 to SubItem - 1 do Inc(R.Left, LV.Columns[I].Width);
+  R.Right := R.Left + LV.Columns[SubItem].Width;
+  PaintCells(Self, LV, Item, R, SubItem, SubItem);
+  DefaultDraw := False;
+end;
+
+{ Scrolls a row into view only if it is off-screen (GTK's MakeVisible always
+  scrolls the row to the top, hiding the entries above it). }
+procedure TMainForm.EnsureVisible(LV: TListView; Index: Integer);
+var
+  Top: TListItem;
+  Rows: Integer;
+begin
+  if (Index < 0) or (Index >= LV.Items.Count) then Exit;
+  Rows := LV.VisibleRowCount;
+  if Rows <= 0 then Rows := 10; // GTK reports 0 before the list is first painted
+  Top := LV.TopItem;
+  if (Top <> nil) and (Index >= Top.Index) and (Index < Top.Index + Rows) then Exit;
+  // On the first page: show the list from the top rather than scrolling the row up.
+  if Index < Rows - 1 then LV.Items[0].MakeVisible(False)
+  else LV.Items[Index].MakeVisible(False);
+end;
+
 procedure TMainForm.ConfSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
   if FLoadingList or not Selected or (Item = nil) then Exit;
