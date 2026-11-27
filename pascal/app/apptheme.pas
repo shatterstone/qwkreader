@@ -13,7 +13,7 @@ unit AppTheme;
 interface
 
 uses
-  Classes, SysUtils, Controls, Forms, Graphics, StdCtrls, ExtCtrls, ComCtrls;
+  Classes, SysUtils, Types, Controls, Forms, Graphics, StdCtrls, ExtCtrls, ComCtrls;
 
 type
   TThemeMode = (tmSystem, tmLight, tmDark);
@@ -191,7 +191,7 @@ begin
   if Dark then GMenuBrush := CreateSolidBrush(ColorToRGB(ThemeSurface));
   FillChar(Mi, SizeOf(Mi), 0);
   Mi.cbSize := SizeOf(Mi);
-  Mi.fMask := $00000002; // MIM_BACKGROUND
+  Mi.fMask := $00000002 or $80000000; // MIM_BACKGROUND, MIM_APPLYTOSUBMENUS (dropdowns too)
   Mi.hbrBack := GMenuBrush;
   SetMenuInfo(GetMenu(H), Mi);
 end;
@@ -202,6 +202,7 @@ type
   TMenuPainter = class
     procedure DrawBarItem(Sender: TObject; ACanvas: TCanvas; ARect: TRect; AState: TOwnerDrawState);
     procedure DrawSeparator(Sender: TObject; ACanvas: TCanvas; ARect: TRect; AState: TOwnerDrawState);
+    procedure DrawPopupItem(Sender: TObject; ACanvas: TCanvas; ARect: TRect; AState: TOwnerDrawState);
   end;
 
 var
@@ -247,6 +248,65 @@ begin
   ACanvas.Line(ARect.Left + 4, Y, ARect.Right - 4, Y);
 end;
 
+{ Dropdown items. Windows' own dark menus depend on theme handles LCL opens early,
+  so they are unreliable; drawing them here always works. }
+procedure TMenuPainter.DrawPopupItem(Sender: TObject; ACanvas: TCanvas; ARect: TRect; AState: TOwnerDrawState);
+var
+  Item: TMenuItem;
+  Back, Fore: TColor;
+  TS: TTextStyle;
+  R: TRect;
+  S: string;
+  Gutter: Integer;
+begin
+  Item := TMenuItem(Sender);
+  Back := ThemeSurface;
+  Fore := ThemeText;
+  if odSelected in AState then Back := RGBToColor(65, 65, 65);
+  if (odDisabled in AState) or (odGrayed in AState) or not Item.Enabled then Fore := ThemeSubtle;
+
+  ACanvas.Brush.Style := bsSolid;
+  ACanvas.Brush.Color := Back;
+  ACanvas.FillRect(ARect);
+  ACanvas.Font.Assign(Screen.MenuFont);
+  ACanvas.Font.Color := Fore;
+  ACanvas.Brush.Style := bsClear;
+
+  TS := ACanvas.TextStyle;
+  TS.Layout := tlCenter;
+  TS.SingleLine := True;
+  TS.Opaque := False;
+  Gutter := ARect.Bottom - ARect.Top;
+  if Gutter < 22 then Gutter := 22;
+
+  if Item.Checked then
+  begin
+    if Item.RadioItem then S := #$E2#$97#$8F else S := #$E2#$9C#$93; // black circle / check mark
+    TS.Alignment := taCenter;
+    TS.ShowPrefix := False;
+    R := Types.Rect(ARect.Left, ARect.Top, ARect.Left + Gutter, ARect.Bottom);
+    ACanvas.TextRect(R, R.Left, R.Top, S, TS);
+  end;
+
+  S := Item.Caption;
+  if odNoAccel in AState then S := StripHotkey(S);
+  TS.Alignment := taLeftJustify;
+  TS.ShowPrefix := True;
+  R := ARect;
+  R.Left := ARect.Left + Gutter + 4;
+  R.Right := ARect.Right - 20;
+  ACanvas.TextRect(R, R.Left, R.Top, S, TS);
+
+  if Item.ShortCut <> 0 then
+  begin
+    TS.Alignment := taRightJustify;
+    TS.ShowPrefix := False;
+    R := ARect;
+    R.Right := ARect.Right - 22;
+    ACanvas.TextRect(R, R.Left, R.Top, ShortCutToText(Item.ShortCut), TS);
+  end;
+end;
+
 procedure ThemeMenuItems(Item: TMenuItem; TopLevel: Boolean);
 var
   I: Integer;
@@ -257,10 +317,12 @@ begin
     begin
       if GDark then Item[I].OnDrawItem := GPainter.DrawBarItem else Item[I].OnDrawItem := nil;
     end
+    else if not GDark then
+      Item[I].OnDrawItem := nil
     else if Item[I].IsLine then
-    begin
-      if GDark then Item[I].OnDrawItem := GPainter.DrawSeparator else Item[I].OnDrawItem := nil;
-    end;
+      Item[I].OnDrawItem := GPainter.DrawSeparator
+    else
+      Item[I].OnDrawItem := GPainter.DrawPopupItem;
     ThemeMenuItems(Item[I], False);
   end;
 end;
@@ -433,7 +495,7 @@ begin
   {$ifdef windows}
   LoadApis;
   if Assigned(pSetPreferredAppMode) then
-    if GDark then pSetPreferredAppMode(2) else pSetPreferredAppMode(3); // ForceDark / ForceLight
+    pSetPreferredAppMode(1); // AllowDark: lets single controls go dark; menus are drawn by TMenuPainter
   if Assigned(pFlushMenuThemes) then pFlushMenuThemes();
   {$endif}
   Result := GDark;
