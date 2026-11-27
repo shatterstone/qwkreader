@@ -53,6 +53,19 @@ QWKE support).
 Keys are the same as below, plus **Space** to page through a message and then jump to the next unread one,
 and **Ctrl+C** to copy the message text.
 
+### To do
+
+- [ ] **Test the message base with a second packet from the same BBS.** Only one packet per BBS was
+      available, so far tested by re-opening the same packet. Check that only new messages are added, older
+      ones stay with the first packet as their source, and the `packets` table has two rows
+      (`qwkdump <packet> --import <dir>` reports all of this).
+- [ ] Test in the GUI: Taglines menu (grab / collect / auto-add) and File > Export Replies (.REP); then
+      upload a real .REP to a BBS.
+- [ ] Build and try on Linux and macOS.
+- [ ] Unread messages show a ● marker; bold text in the lists doesn't render on Windows yet.
+- [ ] Blue Wave packets; ARJ/LZH packets without extracting first; conference add/drop requests; search.
+- [ ] Decide when to retire the C# version (`src/`) and merge `pascal-port`.
+
 ## C# version
 
 ## Build and run
