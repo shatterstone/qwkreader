@@ -1,0 +1,55 @@
+# QwkReader
+
+A graphical offline mail reader for BBS QWK packets, in the tradition of Blue Wave, SLMR and
+MultiMail. C# / .NET 8 with Avalonia, so it runs on Windows, Linux and macOS.
+
+## Build and run
+
+The .NET 8 SDK lives in `D:\dotnet` (not on PATH). `dn.ps1` runs it with all NuGet caches on D:.
+
+```powershell
+.\dn.ps1 build
+.\dn.ps1 run --project src\QwkReader.App -- E:\multimail\ttbmail.qwk
+.\dn.ps1 run --project src\QwkReader.Cli -- E:\multimail\MYSTIC.qwk --thread 16
+```
+
+The finished Windows app (no .NET install needed) goes to `publish\win-x64\QwkReader.exe`;
+keep the three DLLs next to it:
+
+```powershell
+.\dn.ps1 publish src\QwkReader.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish\win-x64
+```
+
+Self-contained builds for other platforms:
+
+```powershell
+.\dn.ps1 publish src\QwkReader.App -c Release -r linux-x64 --self-contained -o publish\linux-x64
+.\dn.ps1 publish src\QwkReader.App -c Release -r osx-arm64 --self-contained -o publish\osx-arm64
+```
+
+## Layout
+
+| Project | What it is |
+|---|---|
+| `src/QwkReader.Core` | Packet format library, no UI: ZIP reading (with recovery for damaged archives), CONTROL.DAT / DOOR.ID / TOREADER.EXT / HEADERS.DAT, MESSAGES.DAT, CP437, color codes (ANSI, Synchronet Ctrl-A, pipe, PCBoard @X), kludges, threading, quoting, .REP writing, read-state and reply-queue storage |
+| `src/QwkReader.App` | Avalonia GUI: conferences / message list / message view, reply editor |
+| `src/QwkReader.Cli` | `qwkdump`, a test tool for inspecting packets from the command line |
+
+## Using it
+
+- **Ctrl+O** open a packet (or File → Open Extracted Folder for ARJ/LZH packets you unpacked yourself)
+- **N** next unread · **R** reply · **E** new message · **U** mark unread · **M** toggle mark
+- Replies go to the *Reply Queue* conference; **Ctrl+E** writes `BBSID.REP` to upload to the BBS
+- View menu: threaded or flat list, colors on/off, show kludge lines, show empty conferences
+- **Taglines** menu: **T** grabs the tagline from the current message (you can edit it first);
+  *Collect All* harvests every tagline in the packet; optionally collect automatically on open
+  and add a random tagline to each new reply. Duplicates are skipped. The file is plain text, one per line
+  (`taglines.txt` in the settings folder unless you choose another, e.g. `E:\multimail\taglines`)
+- Read flags, queued replies, taglines and settings live in `%APPDATA%\QwkReader` (override with `QWKREADER_HOME`)
+
+## Not done yet
+
+- Blue Wave (.MIX/.FTI/.INF/.DAT) and OMEN/SOUP formats
+- ARJ/LZH/RAR packets directly (needs external unpackers)
+- Conference add/drop requests, search, keeping messages across packets (a local message base)
+- Font and colour preferences, a settings window

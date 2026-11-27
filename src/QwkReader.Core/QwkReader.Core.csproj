@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>QwkReader.Core</RootNamespace>
+  </PropertyGroup>
+</Project>
