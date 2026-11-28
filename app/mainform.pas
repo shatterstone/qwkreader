@@ -18,7 +18,7 @@ interface
 uses
   Classes, SysUtils, Generics.Collections, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ComCtrls, Menus,
   Dialogs, LCLType, Clipbrd,
-  QwkControl, QwkMessages, QwkPacket, QwkReplies, QwkStorage, QwkTaglines, QwkBase, QwkText,
+  QwkControl, QwkMessages, QwkPacket, QwkReplies, QwkStorage, QwkTaglines, QwkBase, QwkText, QwkColors,
   AppConfig, AnsiView, ReplyForm, AppTheme, HeaderBar;
 
 type
@@ -73,12 +73,17 @@ type
     ConfHeader, MsgHeader: THeaderBar;
     Status: TPanel;   // a panel rather than TStatusBar so it can be colored
     MiThemeSystem, MiThemeLight, MiThemeDark: TMenuItem;
+    MiWrapAuto, MiWrapOn, MiWrapOff, MiPaneTheme, MiPaneBlack: TMenuItem;
     LbFrom, LbTo, LbSubject, LbDate, LbInfo: TLabel;
     MiThreaded, MiColors, MiKludges, MiEmpty, MiAutoCollect, MiAutoAppend: TMenuItem;
 
     procedure SaveTimerFired(Sender: TObject);
     procedure StateChanged;
     procedure CmdTheme(Sender: TObject);
+    procedure CmdWrap(Sender: TObject);
+    procedure CmdPane(Sender: TObject);
+    procedure UpdateViewMenus;
+    procedure ConfigureView(Layout: TMessageLayout);
     procedure ColumnsResized(Sender: TObject);
     procedure SystemThemeChanged(Sender: TObject);
     procedure DialogShow(Sender: TObject);
@@ -158,7 +163,7 @@ var
 
 implementation
 
-uses Types, LCLIntf, QwkCp437, QwkColors, QwkThreads;
+uses Types, LCLIntf, QwkCp437, QwkThreads;
 
 const
   AppTitle = 'QwkReader';
@@ -281,6 +286,19 @@ begin
   MiThemeSystem.RadioItem := True; MiThemeSystem.GroupIndex := 1;
   MiThemeLight.RadioItem := True;  MiThemeLight.GroupIndex := 1;
   MiThemeDark.RadioItem := True;   MiThemeDark.GroupIndex := 1;
+  Sub2 := AddItem(Top, '&Word Wrap', nil);
+  MiWrapAuto := AddItem(Sub2, '&Automatic (not for tables or ANSI art)', CmdWrap);
+  MiWrapOn := AddItem(Sub2, '&On', CmdWrap);
+  MiWrapOff := AddItem(Sub2, 'O&ff', CmdWrap);
+  Sub2 := AddItem(Top, '&Message Pane', nil);
+  MiPaneTheme := AddItem(Sub2, '&Follow Theme (ANSI art stays black)', CmdPane);
+  MiPaneBlack := AddItem(Sub2, 'Always &Black', CmdPane);
+  MiWrapAuto.RadioItem := True; MiWrapAuto.GroupIndex := 2;
+  MiWrapOn.RadioItem := True;   MiWrapOn.GroupIndex := 2;
+  MiWrapOff.RadioItem := True;  MiWrapOff.GroupIndex := 2;
+  MiPaneTheme.RadioItem := True; MiPaneTheme.GroupIndex := 3;
+  MiPaneBlack.RadioItem := True; MiPaneBlack.GroupIndex := 3;
+  UpdateViewMenus;
   UpdateThemeMenu;
 
   Top := Sub('&Help');
@@ -451,6 +469,7 @@ begin
   UpdateThemeMenu;
   SetThemeMode(M);
   ApplyTheme(Self);
+  if FCurRow >= 0 then ShowRow(FCurRow, False) else ClearView; // the message pane follows the theme
 end;
 
 { Windows' light/dark setting changed; only matters when following the system. }
@@ -459,6 +478,44 @@ begin
   if ThemeModeFromName(FSettings.Theme) <> tmSystem then Exit;
   SetThemeMode(tmSystem);
   ApplyTheme(Self);
+  if FCurRow >= 0 then ShowRow(FCurRow, False) else ClearView;
+end;
+
+procedure TMainForm.UpdateViewMenus;
+begin
+  MiWrapOn.Checked := FSettings.WordWrapMode = 'on';
+  MiWrapOff.Checked := FSettings.WordWrapMode = 'off';
+  MiWrapAuto.Checked := not (MiWrapOn.Checked or MiWrapOff.Checked);
+  MiPaneBlack.Checked := FSettings.PaneStyle = 'black';
+  MiPaneTheme.Checked := not MiPaneBlack.Checked;
+end;
+
+procedure TMainForm.CmdWrap(Sender: TObject);
+begin
+  if Sender = MiWrapOn then FSettings.WordWrapMode := 'on'
+  else if Sender = MiWrapOff then FSettings.WordWrapMode := 'off'
+  else FSettings.WordWrapMode := 'auto';
+  FSettings.Save;
+  UpdateViewMenus;
+  if FCurRow >= 0 then ShowRow(FCurRow, False);
+end;
+
+procedure TMainForm.CmdPane(Sender: TObject);
+begin
+  if Sender = MiPaneBlack then FSettings.PaneStyle := 'black' else FSettings.PaneStyle := 'theme';
+  FSettings.Save;
+  UpdateViewMenus;
+  if FCurRow >= 0 then ShowRow(FCurRow, False);
+end;
+
+{ Word wrap and pane color for the message about to be shown. ANSI art is never
+  wrapped and always on black; tables are not wrapped but follow the theme. }
+procedure TMainForm.ConfigureView(Layout: TMessageLayout);
+begin
+  View.LightPane := (FSettings.PaneStyle <> 'black') and not DarkActive and (Layout <> mlArt);
+  if FSettings.WordWrapMode = 'on' then View.WordWrap := True
+  else if FSettings.WordWrapMode = 'off' then View.WordWrap := False
+  else View.WordWrap := Layout = mlText;
 end;
 
 procedure TMainForm.ColumnsResized(Sender: TObject);
@@ -982,6 +1039,7 @@ var
 begin
   FCurRow := -1;
   Empty := nil;
+  ConfigureView(mlText);
   View.SetLines(Empty);
   LbFrom.Caption := ''; LbTo.Caption := ''; LbSubject.Caption := ''; LbDate.Caption := ''; LbInfo.Caption := '';
 end;
@@ -1019,6 +1077,7 @@ begin
           SetLength(Lines, Length(Lines) + 1);
           Lines[High(Lines)] := BodyLines[I];
         end;
+        ConfigureView(ClassifyLayout(B.Text));
         View.SetLines(Lines);
 
         LbFrom.Caption := M.FromName;
@@ -1043,6 +1102,7 @@ begin
       end;
     rkReply:
       begin
+        ConfigureView(mlText);
         View.SetLines(RenderCells(Utf8ToCp437(R.Reply.Body), False));
         LbFrom.Caption := R.Reply.FromName;
         LbTo.Caption := R.Reply.ToName;
@@ -1059,6 +1119,7 @@ begin
         if Trim(Info) = '' then
           if SameText(R.FileName, 'NEWFILES.DAT') then Info := 'No new files were listed in this packet.'
           else Info := '(This file is empty.)';
+        ConfigureView(ClassifyLayout(Info));
         View.SetLines(RenderCells(Info, FSettings.UseColors));
         LbFrom.Caption := ''; LbTo.Caption := ''; LbDate.Caption := '';
         LbSubject.Caption := FPacket.FileLabel(R.FileName);

@@ -32,6 +32,16 @@ function RenderCells(const Text: string; UseColor: Boolean): TCellLines;
 function StripCodes(const Text: string): string;
 { Appends a line of plain text in one color (used for kludge lines). }
 procedure AddPlainLine(var Lines: TCellLines; const S: string; Fg: Byte);
+type
+  { How a message should be laid out:
+    mlText  - ordinary text: wrapped to the pane, follows the light/dark theme;
+    mlTable - framed or tabular (box-drawing lines): not wrapped, follows the theme;
+    mlArt   - ANSI art or a drawn screen (cursor positioning, background colors,
+              solid/shade blocks): not wrapped, always on a black background. }
+  TMessageLayout = (mlText, mlTable, mlArt);
+
+{ Classifies a message (CP437, may contain color codes) by its layout. }
+function ClassifyLayout(const Text: string): TMessageLayout;
 
 implementation
 
@@ -264,6 +274,62 @@ begin
   end;
 end;
 
+function ClassifyLayout(const Text: string): TMessageLayout;
+const
+  Threshold = 20;  // this many box or block characters decides it
+var
+  I, J, N, Boxes, Blocks, V: Integer;
+  C: Char;
+  P: string;
+  Parts: TStringArray;
+begin
+  Boxes := 0;
+  Blocks := 0;
+  N := Length(Text);
+  I := 1;
+  while I <= N do
+  begin
+    C := Text[I];
+    if (C = #27) and (I < N) and (Text[I + 1] = '[') then
+    begin
+      J := I + 2;
+      while (J <= N) and (Text[J] in ['0'..'9', ';', '?', '=']) do Inc(J);
+      if J > N then Break;
+      case Text[J] of
+        'H', 'f', 'A', 'B', 'D', 'J', 's', 'u': Exit(mlArt);   // cursor moves, screen clears
+        'm':
+          begin
+            Parts := Copy(Text, I + 2, J - I - 2).Split([';']);
+            for P in Parts do
+            begin
+              V := StrToIntDef(P, 0);
+              if (V in [41..47]) or (V in [101..107]) then Exit(mlArt); // non-black background
+            end;
+          end;
+      end;
+      I := J + 1;
+      Continue;
+    end;
+    // Synchronet Ctrl-A background (1-7) and Mystic/Renegade pipe background (|17-|23).
+    if (C = #1) and (I < N) and (Text[I + 1] in ['1'..'7']) then Exit(mlArt);
+    if (C = '|') and (I + 2 <= N) and (Text[I + 1] in ['1', '2']) and (Text[I + 2] in ['0'..'9']) then
+    begin
+      V := (Ord(Text[I + 1]) - 48) * 10 + (Ord(Text[I + 2]) - 48);
+      if V in [17..23] then Exit(mlArt);
+    end;
+    case Ord(C) of
+      $B0..$B2, $DB..$DF:                       // shades and solid blocks: drawing
+        begin
+          Inc(Blocks);
+          if Blocks >= Threshold then Exit(mlArt);
+        end;
+      $B3..$DA:                                 // box-drawing lines: tables and frames
+        Inc(Boxes);
+    end;
+    Inc(I);
+  end;
+  if Boxes >= Threshold then Result := mlTable else Result := mlText;
+end;
 procedure AddPlainLine(var Lines: TCellLines; const S: string; Fg: Byte);
 var
   L: TCellLine;

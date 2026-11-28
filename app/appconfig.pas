@@ -21,6 +21,8 @@ type
   public
     LastDirectory, ReplyDirectory, TaglinesFile: string;
     Theme: string;  // system, light or dark
+    PaneStyle: string;     // message pane: theme (white in light mode) or black
+    WordWrapMode: string;  // auto (wrap text, not tables or ANSI art), on, off
     ConfColumns, MsgColumns: string;  // column widths, "w1,w2,..."
     Threaded, UseColors, ShowEmptyConfs, ShowKludges, AutoCollect, AutoAppend: Boolean;
     procedure Load;
@@ -31,7 +33,7 @@ type
 
 const
   { The one place the version number lives; the release scripts read it from here. }
-  AppVersion = '0.2.1';
+  AppVersion = '0.2.2';
 
 { Where settings, read flags, replies, taglines and saved messages live:
   1. the QWKREADER_HOME environment variable, if set;
@@ -104,6 +106,8 @@ begin
     ShowEmptyConfs := Ini.ReadBool('View', 'ShowEmptyConferences', False);
     ShowKludges := Ini.ReadBool('View', 'ShowKludges', False);
     Theme := Ini.ReadString('View', 'Theme', 'system');
+    PaneStyle := Ini.ReadString('View', 'MessagePane', 'theme');
+    WordWrapMode := Ini.ReadString('View', 'WordWrap', 'auto');
     ConfColumns := Ini.ReadString('Columns', 'Conferences', '');
     MsgColumns := Ini.ReadString('Columns', 'Messages', '');
     AutoCollect := Ini.ReadBool('Taglines', 'CollectAutomatically', False);
@@ -128,6 +132,8 @@ begin
     Ini.WriteBool('View', 'ShowEmptyConferences', ShowEmptyConfs);
     Ini.WriteBool('View', 'ShowKludges', ShowKludges);
     Ini.WriteString('View', 'Theme', Theme);
+    Ini.WriteString('View', 'MessagePane', PaneStyle);
+    Ini.WriteString('View', 'WordWrap', WordWrapMode);
     Ini.WriteString('Columns', 'Conferences', ConfColumns);
     Ini.WriteString('Columns', 'Messages', MsgColumns);
     Ini.WriteBool('Taglines', 'CollectAutomatically', AutoCollect);
