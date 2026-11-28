@@ -1,5 +1,9 @@
 # QwkReader
 
+[![Latest release](https://img.shields.io/github/v/release/shatterstone/qwkreader)](https://github.com/shatterstone/qwkreader/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/github/license/shatterstone/qwkreader)](LICENSE)
+![Platforms: Windows | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue)
+
 A graphical offline mail reader for BBS **QWK** packets, in the tradition of Blue Wave, SLMR and
 MultiMail. Written in Free Pascal with Lazarus; runs on Windows and Linux.
 
