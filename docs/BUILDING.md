@@ -113,11 +113,13 @@ clean build of both programs and package them with a `README.txt` for users (`pa
 
 | Platform | Command | Output |
 |---|---|---|
-| Windows | `.\release.ps1` | `dist\qwkreader-<version>-win64.zip`: qwkreader.exe, qwkdump.exe, README.txt (about 1.4 MB) |
-| Linux | `./release.sh` | `dist/qwkreader-<version>-linux-x86_64.tar.gz`: both binaries (stripped), README.txt, `install.sh`, desktop entry, MIME type, icon (about 1.9 MB) |
+| Windows | `.\release.ps1` | `dist\qwkreader-<version>-win64.zip` (flat, no folder inside): FILE_ID.DIZ, README.txt, qwkreader.exe, qwkdump.exe, LICENSE.txt (about 1.4 MB) |
+| Linux | `./release.sh` | `dist/qwkreader-<version>-linux-x86_64.tar.gz`: both binaries (stripped), README.txt, FILE_ID.DIZ, LICENSE, `install.sh`, desktop entry, MIME type, icon (about 1.9 MB) |
 
 `release.ps1` finds `lazbuild.exe` via `-Lazbuild`, the `LAZBUILD` environment variable, `PATH` or the usual
 Lazarus folders. Upload the two archives to the GitHub release.
+
+`packaging/FILE_ID.DIZ` is the description BBS file areas show for the upload: plain ASCII, at most 10 lines of 45 characters, CR/LF endings, `{VERSION}` filled in. `release.ps1` checks those limits. The zip is flat so BBS software finds it at the top level.
 
 ### Not yet tried
 

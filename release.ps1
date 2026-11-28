@@ -33,14 +33,25 @@ $license = (Get-Content "$root\LICENSE" -Raw) -replace "\r?\n", "`r`n"
 $readme = (Get-Content "$root\packaging\README.txt" -Raw).Replace('{VERSION}', $version) -replace "\r?\n", "`r`n"
 [IO.File]::WriteAllText("$stage\README.txt", $readme, (New-Object Text.UTF8Encoding $false))
 
+# FILE_ID.DIZ: the description BBS software shows for an uploaded file. Classic rules:
+# plain ASCII, at most 10 lines of at most 45 characters, CR/LF line endings.
+$diz = (Get-Content "$root\packaging\FILE_ID.DIZ" -Raw).Replace('{VERSION}', $version).TrimEnd() -split "\r?\n"
+if ($diz.Count -gt 10) { throw "FILE_ID.DIZ has $($diz.Count) lines; the limit is 10" }
+foreach ($line in $diz) {
+    if ($line.Length -gt 45) { throw "FILE_ID.DIZ line is $($line.Length) characters (limit 45): $line" }
+    if ($line -match '[^\x20-\x7E]') { throw "FILE_ID.DIZ must be plain ASCII: $line" }
+}
+[IO.File]::WriteAllText("$stage\FILE_ID.DIZ", ($diz -join "`r`n") + "`r`n", [Text.Encoding]::ASCII)
+
 $zip = Join-Path $root "dist\$name.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
-# Entries are added one by one with '/' paths: PowerShell 5's zip helpers write '\', which unzip dislikes.
+# Flat zip (no folder inside), so BBS software finds FILE_ID.DIZ at the top level.
+# Entries are added one by one: PowerShell 5's zip helpers write '\' paths, which unzip dislikes.
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $fs = [IO.File]::Open($zip, [IO.FileMode]::CreateNew)
 $za = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create)
-foreach ($file in Get-ChildItem $stage -File) {
-    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $file.FullName, "$name/$($file.Name)", [IO.Compression.CompressionLevel]::Optimal)
+foreach ($entry in 'FILE_ID.DIZ', 'README.txt', 'qwkreader.exe', 'qwkdump.exe', 'LICENSE.txt') {
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, (Join-Path $stage $entry), $entry, [IO.Compression.CompressionLevel]::Optimal)
 }
 $za.Dispose(); $fs.Dispose()
 Write-Host ("Wrote {0} ({1:N1} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))

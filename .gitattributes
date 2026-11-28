@@ -1,2 +1,5 @@
 # Shell scripts must keep LF line endings to run on Linux/macOS
 *.sh text eol=lf
+
+# FILE_ID.DIZ is a DOS-style BBS file description: keep its CR/LF bytes exactly
+*.DIZ -text

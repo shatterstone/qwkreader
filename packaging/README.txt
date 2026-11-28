@@ -8,6 +8,7 @@ WHAT'S IN HERE
   qwkdump / qwkdump.exe       command-line tool for inspecting packets (optional)
   README.txt                  this file
   LICENSE.txt / LICENSE       the GNU General Public License, version 3
+  FILE_ID.DIZ                 short description for BBS file areas
   install.sh                  (Linux only) adds QwkReader to your applications menu
 
 RUNNING IT

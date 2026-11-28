@@ -31,7 +31,7 @@ type
 
 const
   { The one place the version number lives; the release scripts read it from here. }
-  AppVersion = '0.2.0';
+  AppVersion = '0.2.1';
 
 { Where settings, read flags, replies, taglines and saved messages live:
   1. the QWKREADER_HOME environment variable, if set;

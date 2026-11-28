@@ -25,6 +25,8 @@ install -m 644 "$root/LICENSE" "$stage/LICENSE"
 install -m 644 "$root/packaging/qwkreader.desktop" "$root/packaging/qwkreader-mime.xml" "$stage/"
 install -m 644 "$root/app/icon/qwkreader-256.png" "$stage/qwkreader.png"
 sed "s/{VERSION}/$version/" "$root/packaging/README.txt" > "$stage/README.txt"
+# FILE_ID.DIZ (BBS file description): keep the CR/LF line endings of the original.
+sed "s/{VERSION}/$version/" "$root/packaging/FILE_ID.DIZ" > "$stage/FILE_ID.DIZ"
 
 tar -czf "$root/dist/$name.tar.gz" -C "$root/dist" "$name"
 echo "Wrote $root/dist/$name.tar.gz ($(du -h "$root/dist/$name.tar.gz" | cut -f1))"

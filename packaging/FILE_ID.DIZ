@@ -1,0 +1,9 @@
+QwkReader v{VERSION} - QWK offline mailreader
+---------------------------------------------
+Graphical QWK/QWKE offline mail reader for
+Windows and Linux, in the spirit of Blue
+Wave, SLMR and MultiMail. ANSI, pipe and
+Ctrl-A colors, threads, saved message
+history, .REP replies, taglines, dark mode,
+portable mode. Free software, GNU GPL v3.
+github.com/shatterstone/qwkreader
