@@ -84,6 +84,13 @@ lazbuild app/qwkreader.lpi        # the reader   -> app/bin/qwkreader(.exe)
 - [ ] Blue Wave packets; ARJ/LZH/RAR packets without extracting first; conference add/drop requests; search.
 - [ ] Column sorting; a settings window for fonts and colors.
 
+## License
+
+QwkReader is free software: you can redistribute it and/or modify it under the terms of the
+**GNU General Public License, version 3 or (at your option) any later version**. If you distribute a modified
+version, or a program built on this code, it must be released under the GPL too, with its source. See
+[LICENSE](LICENSE). QwkReader comes with ABSOLUTELY NO WARRANTY.
+
 ## History
 
 QwkReader began as a C#/Avalonia app and was ported to Free Pascal. The last commit with the C# version is

@@ -1,4 +1,5 @@
 #!/bin/sh
+# QwkReader - Copyright (C) 2026 tmccomb - SPDX-License-Identifier: GPL-3.0-or-later
 # Installs QwkReader for the current user: no root needed, everything under ~/.local.
 #   ./install.sh              install (or update)
 #   ./install.sh --uninstall  remove the program and menu entry (your mail data is kept)

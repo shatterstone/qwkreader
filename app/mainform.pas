@@ -1,3 +1,12 @@
+{ QwkReader - an offline mail reader for BBS QWK packets
+  Copyright (C) 2026 tmccomb
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  This program is free software: you can redistribute it and/or modify it under the terms of
+  the GNU General Public License as published by the Free Software Foundation, either version 3
+  of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY;
+  see the LICENSE file for details. }
+
 { QwkReader main window: conferences | message list / header / message view.
   Built in code (no .lfm) so the whole UI is readable in one place. }
 unit MainForm;
@@ -1684,7 +1693,9 @@ begin
   if IsPortable then Where := 'Portable mode: everything is kept next to the program, in'
   else Where := 'Settings, read flags, replies, taglines and saved messages are kept in';
   MessageDlg('About QwkReader', 'QwkReader ' + AppVersion + ' - an offline mail reader for BBS QWK packets.'#10 +
-    'Written in Free Pascal with Lazarus.'#10#10 + Where + #10 + AppRoot,
+    'Written in Free Pascal with Lazarus.'#10#10 +
+    'Copyright (C) 2026 tmccomb. Free software under the GNU General Public License,'#10 +
+    'version 3 or later. It comes with ABSOLUTELY NO WARRANTY.'#10#10 + Where + #10 + AppRoot,
     mtInformation, [mbOK], 0);
 end;
 

@@ -1,3 +1,12 @@
+{ QwkReader - an offline mail reader for BBS QWK packets
+  Copyright (C) 2026 tmccomb
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  This program is free software: you can redistribute it and/or modify it under the terms of
+  the GNU General Public License as published by the Free Software Foundation, either version 3
+  of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY;
+  see the LICENSE file for details. }
+
 { Orders messages into reply threads (depth-first). Uses Message-IDs (HEADERS.DAT or
   MSGID/REPLY kludges) when present, and the QWK reply-to number otherwise. Packet order
   is kept within each level. }

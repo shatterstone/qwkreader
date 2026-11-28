@@ -7,6 +7,7 @@ WHAT'S IN HERE
   qwkreader / qwkreader.exe   the reader
   qwkdump / qwkdump.exe       command-line tool for inspecting packets (optional)
   README.txt                  this file
+  LICENSE.txt / LICENSE       the GNU General Public License, version 3
   install.sh                  (Linux only) adds QwkReader to your applications menu
 
 RUNNING IT
@@ -52,3 +53,9 @@ KEYS
   T      grab tagline                    Ctrl+C  copy message text
   Ctrl+O open packet                     Ctrl+S  open saved messages
   Ctrl+E export replies (.REP)
+
+LICENSE
+
+  Copyright (C) 2026 tmccomb. QwkReader is free software under the GNU General
+  Public License, version 3 or later; see the LICENSE file. It comes with
+  ABSOLUTELY NO WARRANTY. The source code is on the project's GitHub page.

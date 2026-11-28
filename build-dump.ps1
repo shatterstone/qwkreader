@@ -1,3 +1,4 @@
+# QwkReader - Copyright (C) 2026 tmccomb - SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the qwkdump command-line tool with Free Pascal (Windows).
 # Finds fpc.exe via the FPC environment variable, then PATH, then the usual Lazarus install folders.
 $root = $PSScriptRoot

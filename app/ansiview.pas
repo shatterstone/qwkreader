@@ -1,3 +1,12 @@
+{ QwkReader - an offline mail reader for BBS QWK packets
+  Copyright (C) 2026 tmccomb
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  This program is free software: you can redistribute it and/or modify it under the terms of
+  the GNU General Public License as published by the Free Software Foundation, either version 3
+  of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY;
+  see the LICENSE file for details. }
+
 { TAnsiView: draws a message as a fixed grid of CP437 character cells in the 16 DOS
   colors, like a terminal. Block and shade characters are painted as solid rectangles
   so ANSI art has no gaps between cells. }

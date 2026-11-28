@@ -1,3 +1,4 @@
+# QwkReader - Copyright (C) 2026 tmccomb - SPDX-License-Identifier: GPL-3.0-or-later
 # Draws the QwkReader icon (envelope on DOS blue with an ANSI color bar) and writes
 #   ..\qwkreader.ico   (16, 24, 32, 48, 64, 128, 256 px)   - picked up by Lazarus as the project icon
 #   qwkreader-256.png  (preview)

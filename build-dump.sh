@@ -1,4 +1,5 @@
 #!/bin/sh
+# QwkReader - Copyright (C) 2026 tmccomb - SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the qwkdump command-line tool with Free Pascal (Linux / macOS).
 # Needs: fpc 3.2.2 or later on PATH.
 set -e

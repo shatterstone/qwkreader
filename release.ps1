@@ -1,3 +1,4 @@
+# QwkReader - Copyright (C) 2026 tmccomb - SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the Windows release archive: dist\qwkreader-<version>-win64.zip
 # The version comes from AppVersion in app\appconfig.pas.
 # Finds lazbuild.exe via -Lazbuild, the LAZBUILD environment variable, PATH, or the usual Lazarus folders.
@@ -27,6 +28,8 @@ $stage = Join-Path $root "dist\$name"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item "$root\app\bin\qwkreader.exe", "$root\qwkdump\bin\qwkdump.exe" $stage
+$license = (Get-Content "$root\LICENSE" -Raw) -replace "\r?\n", "`r`n"
+[IO.File]::WriteAllText("$stage\LICENSE.txt", $license, (New-Object Text.UTF8Encoding $false))
 $readme = (Get-Content "$root\packaging\README.txt" -Raw).Replace('{VERSION}', $version) -replace "\r?\n", "`r`n"
 [IO.File]::WriteAllText("$stage\README.txt", $readme, (New-Object Text.UTF8Encoding $false))
 

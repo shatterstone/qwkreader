@@ -1,4 +1,5 @@
 #!/bin/sh
+# QwkReader - Copyright (C) 2026 tmccomb - SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the Linux release archive: dist/qwkreader-<version>-linux-<arch>.tar.gz
 # The version comes from AppVersion in app/appconfig.pas. Needs lazbuild and fpc on PATH.
 set -e
@@ -20,6 +21,7 @@ mkdir -p "$stage"
 install -m 755 "$root/app/bin/qwkreader" "$root/qwkdump/bin/qwkdump" "$stage/"
 strip "$stage/qwkreader" "$stage/qwkdump" 2>/dev/null || true
 install -m 755 "$root/packaging/install.sh" "$stage/"
+install -m 644 "$root/LICENSE" "$stage/LICENSE"
 install -m 644 "$root/packaging/qwkreader.desktop" "$root/packaging/qwkreader-mime.xml" "$stage/"
 install -m 644 "$root/app/icon/qwkreader-256.png" "$stage/qwkreader.png"
 sed "s/{VERSION}/$version/" "$root/packaging/README.txt" > "$stage/README.txt"

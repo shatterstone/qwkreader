@@ -1,3 +1,12 @@
+{ QwkReader - an offline mail reader for BBS QWK packets
+  Copyright (C) 2026 tmccomb
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  This program is free software: you can redistribute it and/or modify it under the terms of
+  the GNU General Public License as published by the Free Software Foundation, either version 3
+  of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY;
+  see the LICENSE file for details. }
+
 { Interprets the color codes found in BBS messages - ANSI escape sequences, Synchronet
   Ctrl-A codes, Mystic/Renegade pipe codes (|07) and PCBoard @X codes (@X1F) - and lays
   the text out as a grid of character cells, as a terminal would. Colors are the 16
