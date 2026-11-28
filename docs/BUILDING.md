@@ -117,7 +117,8 @@ clean build of both programs and package them with a `README.txt` for users (`pa
 | Linux | `./release.sh` | `dist/qwkreader-<version>-linux-x86_64.tar.gz`: both binaries (stripped), README.txt, FILE_ID.DIZ, LICENSE, `install.sh`, desktop entry, MIME type, icon (about 1.9 MB) |
 
 `release.ps1` finds `lazbuild.exe` via `-Lazbuild`, the `LAZBUILD` environment variable, `PATH` or the usual
-Lazarus folders. Upload the two archives to the GitHub release.
+Lazarus folders. Each script also writes a `.sha256` checksum next to its archive (`hash  filename`, the `sha256sum` format).
+Upload the two archives and their `.sha256` files to the GitHub release.
 
 `packaging/FILE_ID.DIZ` is the description BBS file areas show for the upload: plain ASCII, at most 10 lines of 45 characters, CR/LF endings, `{VERSION}` filled in. `release.ps1` checks those limits. The zip is flat so BBS software finds it at the top level.
 
@@ -128,6 +129,15 @@ Lazarus folders. Upload the two archives to the GitHub release.
 - **Other Linux widgetsets** (Qt5/Qt6 via `lazbuild --ws=qt5`); untested.
 - **Static SQLite** (one self-contained binary that never needs the system SQLite): possible, needs a
   C compiler to build `sqlite3.o` per platform; not set up.
+
+---
+
+## Signed commits
+
+The maintainer's clone signs commits and tags with an SSH key (`gpg.format=ssh`, `commit.gpgsign=true`,
+`tag.gpgsign=true` in the repository's own git config); the public key is registered on GitHub as a signing key,
+so commits show as Verified. To check signatures locally, point `gpg.ssh.allowedSignersFile` at a file listing
+`<email> namespaces="git" <public key>` and run `git log --show-signature`.
 
 ---
 

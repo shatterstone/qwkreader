@@ -22,7 +22,8 @@ MultiMail. Written in Free Pascal with Lazarus; runs on Windows and Linux.
 
 ## Download and run
 
-Download the archive for your system from the Releases page.
+Download the archive for your system from the Releases page. Each archive has a `.sha256` file next to it
+for checking the download: `Get-FileHash <file>` in PowerShell, or `sha256sum -c <file>.sha256` on Linux.
 
 **Windows (10 or 11, 64-bit):** unzip `qwkreader-<version>-win64.zip` anywhere and run `qwkreader.exe`.
 It is a single file with nothing to install.
@@ -90,6 +91,10 @@ QwkReader is free software: you can redistribute it and/or modify it under the t
 **GNU General Public License, version 3 or (at your option) any later version**. If you distribute a modified
 version, or a program built on this code, it must be released under the GPL too, with its source. See
 [LICENSE](LICENSE). QwkReader comes with ABSOLUTELY NO WARRANTY.
+
+## Commit signing
+
+Commits and tags in this repository are signed with an SSH key and show as **Verified** on GitHub.
 
 ## History
 
