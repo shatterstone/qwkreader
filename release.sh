@@ -30,3 +30,7 @@ sed "s/{VERSION}/$version/" "$root/packaging/FILE_ID.DIZ" > "$stage/FILE_ID.DIZ"
 
 tar -czf "$root/dist/$name.tar.gz" -C "$root/dist" "$name"
 echo "Wrote $root/dist/$name.tar.gz ($(du -h "$root/dist/$name.tar.gz" | cut -f1))"
+
+# SHA-256 checksum ("hash  filename", checkable with sha256sum -c) to publish next to the tarball.
+(cd "$root/dist" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+echo "Wrote $root/dist/$name.tar.gz.sha256 ($(cut -d' ' -f1 "$root/dist/$name.tar.gz.sha256"))"

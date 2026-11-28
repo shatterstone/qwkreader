@@ -55,3 +55,8 @@ foreach ($entry in 'FILE_ID.DIZ', 'README.txt', 'qwkreader.exe', 'qwkdump.exe', 
 }
 $za.Dispose(); $fs.Dispose()
 Write-Host ("Wrote {0} ({1:N1} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
+
+# SHA-256 checksum, in the same "hash  filename" format as sha256sum, to publish next to the zip.
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+[IO.File]::WriteAllText("$zip.sha256", "$hash  $name.zip`n", [Text.Encoding]::ASCII)
+Write-Host "Wrote $zip.sha256 ($hash)"
