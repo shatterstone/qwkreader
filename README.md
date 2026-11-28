@@ -22,14 +22,20 @@ MultiMail. Written in Free Pascal with Lazarus; runs on Windows and Linux.
 
 ## Download and run
 
-**Windows (10 or 11, 64-bit):** copy `qwkreader.exe` anywhere and run it. It is a single file with
-nothing to install.
+Download the archive for your system from the Releases page.
 
-**Linux:** copy the `qwkreader` binary somewhere on your `PATH`. It needs GTK 2 (`libgtk2.0-0`), which
-any normal desktop install has. SQLite (`libsqlite3-0`) is used for message history if present.
+**Windows (10 or 11, 64-bit):** unzip `qwkreader-<version>-win64.zip` anywhere and run `qwkreader.exe`.
+It is a single file with nothing to install.
+
+**Linux (x86-64):** extract `qwkreader-<version>-linux-x86_64.tar.gz` and run `./qwkreader`, or run
+`./install.sh` to add it to your applications menu and have `.qwk` files open in it (installs under
+`~/.local`, no root needed). It needs GTK 2 (`libgtk2.0-0`), which any normal desktop install has. SQLite
+(`libsqlite3-0`) is used for message history if present.
 
 Settings, read flags, queued replies, taglines and saved messages live in `%APPDATA%\QwkReader` on Windows
-and `~/.config/QwkReader/` on Linux. Set `QWKREADER_HOME` to keep them somewhere else.
+and `~/.config/QwkReader/` on Linux. **Portable mode:** put a `settings.ini` (even an empty one) next to the
+program and QwkReader keeps everything in that folder instead, e.g. on a USB stick. `QWKREADER_HOME`, if set,
+overrides both.
 
 ## Using it
 
@@ -57,6 +63,7 @@ and Linux. In short, with [Lazarus](https://www.lazarus-ide.org/) installed:
 ```sh
 lazbuild app/qwkreader.lpi        # the reader   -> app/bin/qwkreader(.exe)
 ./build-dump.sh                   # qwkdump CLI  -> qwkdump/bin/qwkdump   (build-dump.ps1 on Windows)
+./release.sh                      # release tarball in dist/              (release.ps1 on Windows)
 ```
 
 ## Source layout
@@ -66,6 +73,7 @@ lazbuild app/qwkreader.lpi        # the reader   -> app/bin/qwkreader(.exe)
 | `core/` | Packet library, no UI: ZIP reading with damaged-archive recovery (`qwkarchive`), CONTROL.DAT / DOOR.ID / TOREADER.EXT / HEADERS.DAT (`qwkcontrol`), MESSAGES.DAT (`qwkmessages`, `qwkpacket`), CP437 (`qwkcp437`), body and kludge parsing (`qwktext`), color codes to a character grid (`qwkcolors`), threading (`qwkthreads`), quoting and `.REP` writing (`qwkreplies`), taglines, read flags and reply queue (`qwkstorage`), the SQLite message base (`qwkbase`) |
 | `app/` | Lazarus GUI. Forms are built in code rather than `.lfm` files. `ansiview` is the message grid, `apptheme` the light/dark themes, `headerbar` the column headings |
 | `qwkdump/` | Command-line tool for inspecting and testing packets (`--list`, `--thread`, `--show`, `--check`, `--taglines`, `--rep-test`, `--import`) |
+| `packaging/` | Files that go into the release archives: user README, Linux `install.sh`, desktop entry, MIME type |
 | `docs/` | Build and install notes |
 
 ## To do

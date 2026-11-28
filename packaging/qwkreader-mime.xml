@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-qwk">
+    <comment>QWK mail packet</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.qwk"/>
+    <glob pattern="*.qw[0-9]"/>
+  </mime-type>
+</mime-info>

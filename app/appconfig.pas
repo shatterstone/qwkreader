@@ -20,8 +20,17 @@ type
     function TaglinesPath: string;
   end;
 
-{ Set QWKREADER_HOME to keep settings, read flags, replies and taglines elsewhere. }
+const
+  { The one place the version number lives; the release scripts read it from here. }
+  AppVersion = '0.2.0';
+
+{ Where settings, read flags, replies, taglines and saved messages live:
+  1. the QWKREADER_HOME environment variable, if set;
+  2. the program's own folder, if a settings.ini is there ("portable mode",
+     e.g. on a USB stick);
+  3. otherwise %APPDATA%\QwkReader (Windows) or ~/.config/QwkReader (Linux). }
 function AppRoot: string;
+function IsPortable: Boolean;
 function StateDir: string;
 function ReplyDir: string;
 { One SQLite file per BBS. Safe to delete: only message history is lost. }
@@ -34,9 +43,20 @@ begin
   Result := AppRoot + 'messages';
 end;
 
+function ExeDir: string;
+begin
+  Result := IncludeTrailingPathDelimiter(ExtractFilePath(ExpandFileName(ParamStr(0))));
+end;
+
+function IsPortable: Boolean;
+begin
+  Result := (GetEnvironmentVariable('QWKREADER_HOME') = '') and FileExists(ExeDir + 'settings.ini');
+end;
+
 function AppRoot: string;
 begin
   Result := GetEnvironmentVariable('QWKREADER_HOME');
+  if (Result = '') and IsPortable then Result := ExeDir;
   if Result = '' then
     {$ifdef windows}
     Result := IncludeTrailingPathDelimiter(GetEnvironmentVariable('APPDATA')) + 'QwkReader';

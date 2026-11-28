@@ -1,7 +1,7 @@
 # Building and installing QwkReader
 
-Working notes on prerequisites, kept up to date as the project is built and tested on each
-platform. The GitHub README's install and build sections will be written from this.
+Prerequisites, install and build instructions for each platform, kept up to date as the project is
+built and tested.
 
 QwkReader has two programs:
 
@@ -17,12 +17,13 @@ QwkReader has two programs:
 ### Windows
 
 - **Supported:** Windows 10 or 11, 64-bit. (Dark mode needs Windows 10 1903 or later.)
-- **Install:** copy `qwkreader.exe` anywhere and run it. It is a single file; nothing else to install.
+- **Install:** unzip `qwkreader-<version>-win64.zip` anywhere and run `qwkreader.exe`. It is a single file;
+  nothing else to install. To remove it, delete the folder (and `%APPDATA%\QwkReader` for your data).
 - **SQLite** (saved messages / history): uses Windows' built-in `winsqlite3.dll`. A `sqlite3.dll`
   placed next to the exe is used instead if present. Without either, the reader still works,
   just without history.
 - **Data folder:** `%APPDATA%\QwkReader` (settings, read flags, reply queue, taglines, saved messages).
-  Set `QWKREADER_HOME` to use another folder.
+  Set `QWKREADER_HOME` to use another folder, or use portable mode (below).
 - **Optional:** a Px437 IBM VGA font from the *Ultimate Oldschool PC Font Pack* for an authentic
   message view; picked up automatically if installed.
 
@@ -34,12 +35,20 @@ Tested on **Linux Mint 22.1** (Ubuntu 24.04 base), x86-64.
   - GTK 2: `libgtk2.0-0` (the LCL's default widgetset)
   - SQLite 3: `libsqlite3-0` (optional; without it there is no message history)
   - X11 (or XWayland)
-- **Install:** copy the `qwkreader` binary somewhere on your `PATH` (e.g. `~/.local/bin`) and run it.
-- **Data folder:** `~/.config/QwkReader/` (or `QWKREADER_HOME`).
+- **Install:** extract `qwkreader-<version>-linux-x86_64.tar.gz` and run `./qwkreader`, or run
+  `./install.sh` to install it for your user under `~/.local` (no root): program, icon, applications
+  menu entry, and `.qwk` files opening in QwkReader. `./install.sh --uninstall` removes it.
+- **Data folder:** `~/.config/QwkReader/` (or `QWKREADER_HOME`, or portable mode).
 - **Fonts:** uses DejaVu Sans Mono / Liberation Mono for the message view; a Px437 VGA font is
   used if installed.
 - **Themes:** *System* follows the desktop's GTK theme. *Dark* recolors QwkReader's own lists and
   panels; menus and scrollbars stay with the GTK theme.
+
+### Portable mode (both platforms)
+
+Put a file named `settings.ini` (it can be empty) in the same folder as the program, and QwkReader
+keeps all its data in that folder instead: handy on a USB stick or a synced folder. Help > About
+shows which folder is in use. `QWKREADER_HOME`, if set, takes priority.
 
 ---
 
@@ -63,7 +72,7 @@ IDE / build tool: **Lazarus** (`lazbuild`) for the GUI.
    ```powershell
    C:\lazarus\lazbuild.exe app\qwkreader.lpi
    ```
-   Output: `app\bin\qwkreader.exe` (about 2 MB).
+   Output: `app\bin\qwkreader.exe` (about 3.3 MB).
 3. **Build qwkdump** (optional):
    ```powershell
    .\build-dump.ps1
@@ -97,6 +106,19 @@ Nothing else is needed: no C compiler, no extra libraries.
 `xvfb` (virtual X display), `xdotool` (clicking), `imagemagick` (screenshots). They are not needed
 to build or run QwkReader on a desktop.
 
+### Making a release
+
+The version number lives in one place: `AppVersion` in `app/appconfig.pas`. The release scripts do a
+clean build of both programs and package them with a `README.txt` for users (`packaging/README.txt`):
+
+| Platform | Command | Output |
+|---|---|---|
+| Windows | `.\release.ps1` | `dist\qwkreader-<version>-win64.zip`: qwkreader.exe, qwkdump.exe, README.txt (about 1.4 MB) |
+| Linux | `./release.sh` | `dist/qwkreader-<version>-linux-x86_64.tar.gz`: both binaries (stripped), README.txt, `install.sh`, desktop entry, MIME type, icon (about 1.9 MB) |
+
+`release.ps1` finds `lazbuild.exe` via `-Lazbuild`, the `LAZBUILD` environment variable, `PATH` or the usual
+Lazarus folders. Upload the two archives to the GitHub release.
+
 ### Not yet tried
 
 - **macOS** (Lazarus with the Cocoa widgetset). Expected to build with `lazbuild --ws=cocoa`;
@@ -113,3 +135,4 @@ to build or run QwkReader on a desktop.
 |---|---|---|---|
 | 2026-11-27 | Windows 11 (10.0.26300), x64 | Lazarus 4.8, FPC 3.2.2 | GUI + qwkdump build and run; light/dark/system themes |
 | 2026-11-27 | Linux Mint 22.1, x86-64, GTK 2 | Lazarus 3.0, FPC 3.2.2 (apt) | GUI + qwkdump build and run; all packet tests match Windows; light/dark themes under Xvfb |
+| 2026-11-27 | both of the above | release scripts | zip and tarball built; portable mode on both; `install.sh` install, `.qwk` association and uninstall on Linux |

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=QwkReader
+GenericName=Offline Mail Reader
+Comment=Read and reply to BBS QWK mail packets
+Exec=qwkreader %f
+Icon=qwkreader
+Terminal=false
+Categories=Network;Email;
+MimeType=application/x-qwk;

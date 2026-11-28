@@ -1678,9 +1678,13 @@ begin
 end;
 
 procedure TMainForm.CmdAbout(Sender: TObject);
+var
+  Where: string;
 begin
-  MessageDlg('About QwkReader', 'QwkReader 0.2 - an offline mail reader for BBS QWK packets.'#10 +
-    'Written in Free Pascal with Lazarus.'#10#10'Settings, read flags, queued replies and taglines:'#10 + AppRoot,
+  if IsPortable then Where := 'Portable mode: everything is kept next to the program, in'
+  else Where := 'Settings, read flags, replies, taglines and saved messages are kept in';
+  MessageDlg('About QwkReader', 'QwkReader ' + AppVersion + ' - an offline mail reader for BBS QWK packets.'#10 +
+    'Written in Free Pascal with Lazarus.'#10#10 + Where + #10 + AppRoot,
     mtInformation, [mbOK], 0);
 end;
 

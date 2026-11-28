@@ -12,3 +12,6 @@ lib/
 *.db
 *.db-journal
 *.damaged-*
+
+# Release archives (release.ps1 / release.sh)
+dist/
