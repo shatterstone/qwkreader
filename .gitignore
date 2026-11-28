@@ -1,13 +1,14 @@
-bin/
-obj/
-*.user
-.vs/
-publish/
-
 # Free Pascal / Lazarus build output
+bin/
 lib/
 *.res
 *.lps
 *.compiled
 *.o
 *.ppu
+*.a
+
+# Message bases and test data created while developing
+*.db
+*.db-journal
+*.damaged-*

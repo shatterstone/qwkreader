@@ -3,7 +3,7 @@
 Working notes on prerequisites, kept up to date as the project is built and tested on each
 platform. The GitHub README's install and build sections will be written from this.
 
-QwkReader (the Pascal version in `pascal/`) has two programs:
+QwkReader has two programs:
 
 | Program | What it is |
 |---|---|
@@ -56,20 +56,20 @@ IDE / build tool: **Lazarus** (`lazbuild`) for the GUI.
    - To install for your user only (no admin prompt) and to a drive of your choice, run the
      installer as:
      ```powershell
-     .\lazarus-4.8-fpc-3.2.2-win64.exe /CURRENTUSER /DIR="D:\lazarus"
+     .\lazarus-4.8-fpc-3.2.2-win64.exe /CURRENTUSER /DIR="C:\lazarus"
      ```
    - About 1.3 GB installed.
 2. **Build the reader:**
    ```powershell
-   D:\lazarus\lazbuild.exe pascal\app\qwkreader.lpi
+   C:\lazarus\lazbuild.exe app\qwkreader.lpi
    ```
-   Output: `pascal\app\bin\qwkreader.exe` (about 2 MB).
+   Output: `app\bin\qwkreader.exe` (about 2 MB).
 3. **Build qwkdump** (optional):
    ```powershell
-   .\pascal\build-dump.ps1
+   .\build-dump.ps1
    ```
-   Output: `pascal\qwkdump\bin\qwkdump.exe`. The script expects FPC at
-   `D:\lazarus\fpc\3.2.2\bin\x86_64-win64\fpc.exe`; edit the path if Lazarus is elsewhere.
+   Output: `qwkdump\bin\qwkdump.exe`. The script finds `fpc.exe` via the `FPC` environment
+   variable, then `PATH`, then `C:\lazarus`, `D:\lazarus` and `%LOCALAPPDATA%\Programs\lazarus`.
 
 Nothing else is needed: no C compiler, no extra libraries.
 
@@ -83,15 +83,15 @@ Nothing else is needed: no C compiler, no extra libraries.
    24.04 that is Lazarus 3.0, which builds QwkReader without changes.
 2. **Build the reader:**
    ```sh
-   lazbuild pascal/app/qwkreader.lpi
+   lazbuild app/qwkreader.lpi
    ```
-   Output: `pascal/app/bin/qwkreader` (about 3.6 MB). The first build also compiles the LCL, so
+   Output: `app/bin/qwkreader` (about 3.6 MB). The first build also compiles the LCL, so
    it takes a minute; later builds take seconds.
 3. **Build qwkdump** (optional):
    ```sh
-   ./pascal/build-dump.sh
+   ./build-dump.sh
    ```
-   Output: `pascal/qwkdump/bin/qwkdump`.
+   Output: `qwkdump/bin/qwkdump`.
 
 **For testing without a display** (e.g. on a server over SSH) these were also installed:
 `xvfb` (virtual X display), `xdotool` (clicking), `imagemagick` (screenshots). They are not needed
