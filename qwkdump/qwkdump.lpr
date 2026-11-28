@@ -189,6 +189,30 @@ begin
   end;
 end;
 
+procedure ArtReport(Limit: Integer);
+const
+  Names: array[TMessageLayout] of string = ('text (wrapped)', 'table/framed (not wrapped)', 'ANSI art (not wrapped, black pane)');
+var
+  M: TQwkMessage;
+  L: TMessageLayout;
+  Counts: array[TMessageLayout] of Integer;
+  Shown: Integer;
+begin
+  FillChar(Counts, SizeOf(Counts), 0);
+  Shown := 0;
+  for M in P.Messages do
+  begin
+    L := ClassifyLayout(P.Body(M).Text);
+    Inc(Counts[L]);
+    if (L = mlArt) and (Shown < Limit) then
+    begin
+      Out(Format('  art  %5d #%-6d %-22s %s', [M.Conference, M.Number, Clip(M.FromName, 22), M.Subject]));
+      Inc(Shown);
+    end;
+  end;
+  for L := Low(TMessageLayout) to High(TMessageLayout) do
+    Out(Format('%7d  %s', [Counts[L], Names[L]]));
+end;
 procedure ImportTest(const Dir: string);
 var
   B: TMessageBase;
@@ -323,6 +347,7 @@ begin
     Out('  --taglines [n]      find taglines, print the first n distinct');
     Out('  --rep-test <out>    write a sample .REP and read it back');
     Out('  --import <dir>      import into the message base in <dir> and verify');
+    Out('  --art [n]           how messages are laid out: text / table / ANSI art');
     Halt(1);
   end;
 
@@ -344,6 +369,7 @@ begin
     else if Opt = '--taglines' then begin if ParamCount >= 3 then Taglines(Arg(3)) else Taglines(40); end
     else if Opt = '--rep-test' then RepTest(ParamStr(3))
     else if Opt = '--import' then ImportTest(ParamStr(3))
+    else if Opt = '--art' then begin if ParamCount >= 3 then ArtReport(Arg(3)) else ArtReport(15); end
     else begin WriteLn(StdErr, 'unknown option ', Opt); Halt(1); end;
   finally
     P.Free;

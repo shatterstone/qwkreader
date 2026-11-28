@@ -9,7 +9,8 @@
 
 { TAnsiView: draws a message as a fixed grid of CP437 character cells in the 16 DOS
   colors, like a terminal. Block and shade characters are painted as solid rectangles
-  so ANSI art has no gaps between cells. }
+  so ANSI art has no gaps between cells. Optionally wraps long lines to the pane width,
+  and can draw on a white background with darker versions of the pale DOS colors. }
 unit AnsiView;
 
 {$mode delphi}{$H+}
@@ -22,7 +23,10 @@ uses
 type
   TAnsiView = class(TCustomControl)
   private
-    FLines: TCellLines;
+    FSource: TCellLines;   // the message as given
+    FLines: TCellLines;    // what is shown: FSource, or FSource wrapped to the pane
+    FWordWrap, FLightPane: Boolean;
+    FWrapCols: Integer;
     FTop, FLeft: Integer;
     FCellW, FCellH: Integer;
     FMaxCols: Integer;
@@ -34,6 +38,11 @@ type
     function AreaWidth: Integer;
     function AreaHeight: Integer;
     procedure DrawCell(X, Y: Integer; const C: TCell);
+    function WrapWidth: Integer;
+    procedure Reflow;
+    function FgColor(const C: TCell): TColor;
+    function BgColor(const C: TCell): TColor;
+    function PaneColor: TColor;
   protected
     procedure Paint; override;
     procedure Resize; override;
@@ -44,6 +53,9 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     procedure SetLines(const Lines: TCellLines);
+    { Word wrap and white background, set before SetLines (or call SetLines again). }
+    property WordWrap: Boolean read FWordWrap write FWordWrap;
+    property LightPane: Boolean read FLightPane write FLightPane;
     procedure ScrollTo(Row: Integer);
     function VisibleRows: Integer;
     { Scrolls one page; returns False if already at the bottom. }
@@ -57,6 +69,12 @@ const
     $000000, $AA0000, $00AA00, $AAAA00, $0000AA, $AA00AA, $0055AA, $AAAAAA,
     $555555, $FF5555, $55FF55, $FFFF55, $5555FF, $FF55FF, $55FFFF, $FFFFFF);
   { Note: TColor is $BBGGRR, so blue is $AA0000. }
+
+  { Text colors on a white pane: the dark DOS colors as they are, the pale ones darkened
+    (light gray and white become near-black, yellow dark gold, light cyan teal, ...). }
+  LightPalette: array[0..15] of TColor = (
+    $000000, $AA0000, $008000, $808000, $0000AA, $AA00AA, $0055AA, $262626,
+    $707070, $D05020, $1E821E, $8C8000, $1E1EC8, $AA1EAA, $006E96, $000000);
 
 { Picks the first installed monospace font from a list (a real VGA font if present). }
 procedure PickMonoFont(F: TFont);
@@ -194,17 +212,85 @@ begin
 end;
 
 procedure TAnsiView.SetLines(const Lines: TCellLines);
-var
-  I: Integer;
 begin
-  FLines := Lines;
-  FMaxCols := 0;
-  for I := 0 to High(FLines) do
-    if Length(FLines[I]) > FMaxCols then FMaxCols := Length(FLines[I]);
+  FSource := Lines;
+  Reflow;
   FTop := 0;
   FLeft := 0;
   UpdateBars;
   Invalidate;
+end;
+
+{ Columns available for text, always leaving room for the vertical scrollbar so that
+  wrapping does not change when the scrollbar appears. }
+function TAnsiView.WrapWidth: Integer;
+begin
+  Result := (ClientWidth - FVBar.Width - 2 * Pad) div FCellW;
+end;
+
+{ Builds FLines from FSource: unchanged, or with long lines broken at the last space
+  that fits (or mid-word if there is none). Colors stay with their characters. }
+procedure TAnsiView.Reflow;
+var
+  I, Start, Cut, K, Cols, N: Integer;
+  Line: TCellLine;
+  Lines: TCellLines;
+
+  procedure Add(const L: TCellLine);
+  begin
+    if N >= Length(Lines) then SetLength(Lines, N * 2 + 16);
+    Lines[N] := L;
+    Inc(N);
+  end;
+
+begin
+  Cols := WrapWidth;
+  FWrapCols := Cols;
+  if not FWordWrap or (Cols < 20) then
+    FLines := FSource
+  else
+  begin
+    Lines := nil;
+    N := 0;
+    for I := 0 to High(FSource) do
+    begin
+      Line := FSource[I];
+      if Length(Line) <= Cols then begin Add(Line); Continue; end;
+      Start := 0;
+      while Length(Line) - Start > Cols do
+      begin
+        Cut := -1;
+        for K := Start + Cols downto Start + 1 do
+          if Line[K].Ch = ' ' then begin Cut := K; Break; end;
+        if Cut < 0 then Cut := Start + Cols;            // one long word: break it
+        Add(Copy(Line, Start, Cut - Start));
+        Start := Cut;
+        while (Start < Length(Line)) and (Line[Start].Ch = ' ') do Inc(Start); // no leading spaces
+      end;
+      if Start < Length(Line) then Add(Copy(Line, Start, Length(Line) - Start));
+    end;
+    SetLength(Lines, N);
+    FLines := Lines;
+  end;
+  FMaxCols := 0;
+  for I := 0 to High(FLines) do
+    if Length(FLines[I]) > FMaxCols then FMaxCols := Length(FLines[I]);
+end;
+
+function TAnsiView.PaneColor: TColor;
+begin
+  if FLightPane then Result := $FFFFFF else Result := clBlack;
+end;
+
+function TAnsiView.FgColor(const C: TCell): TColor;
+begin
+  if FLightPane and (C.Bg = 0) then Result := LightPalette[C.Fg and 15]
+  else Result := DosPalette[C.Fg and 15];
+end;
+
+function TAnsiView.BgColor(const C: TCell): TColor;
+begin
+  if C.Bg = 0 then Result := PaneColor else Result := DosPalette[C.Bg and 15];
 end;
 
 procedure TAnsiView.ScrollTo(Row: Integer);
@@ -234,7 +320,9 @@ end;
 procedure TAnsiView.Resize;
 begin
   inherited;
+  if (FVBar <> nil) and FWordWrap and (WrapWidth <> FWrapCols) then Reflow;
   UpdateBars;
+  Invalidate;
 end;
 
 function Blend(A, B: TColor; Percent: Integer): TColor;
@@ -252,8 +340,8 @@ var
   Fg, Bg: TColor;
   W, H: Integer;
 begin
-  Fg := DosPalette[C.Fg and 15];
-  Bg := DosPalette[C.Bg and 15];
+  Fg := FgColor(C);
+  Bg := BgColor(C);
   W := FCellW;
   H := FCellH;
   Canvas.Brush.Style := bsSolid;
@@ -292,7 +380,7 @@ var
   RunFg, RunBg: Byte;
 begin
   Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := clBlack;
+  Canvas.Brush.Color := PaneColor;
   Canvas.FillRect(0, 0, AreaWidth, AreaHeight);
   Canvas.Font.Assign(Font);
 
@@ -308,7 +396,7 @@ begin
     while (Col < Length(Line)) and (Col - FLeft < Cols) do
     begin
       X := Pad + (Col - FLeft) * FCellW;
-      // Plain ASCII on a black background is drawn in runs; everything else cell by cell.
+      // Plain ASCII on the pane background is drawn in runs; everything else cell by cell.
       if (Ord(Line[Col].Ch) < 128) and (Line[Col].Bg = 0) then
       begin
         Start := Col;
@@ -324,7 +412,7 @@ begin
         if Trim(Run) <> '' then
         begin
           Canvas.Brush.Style := bsClear;
-          Canvas.Font.Color := DosPalette[RunFg and 15];
+          Canvas.Font.Color := FgColor(Line[Start]);
           // draw char by char if the font is not exactly monospaced at this size
           if Canvas.TextWidth(Run) = Length(Run) * FCellW then
             Canvas.TextOut(X, Y, Run)
@@ -378,10 +466,10 @@ var
   S: string;
 begin
   Result := '';
-  for I := 0 to High(FLines) do
+  for I := 0 to High(FSource) do  // the original lines, not the wrapped ones
   begin
     S := '';
-    for J := 0 to High(FLines[I]) do S := S + FLines[I][J].Ch;
+    for J := 0 to High(FSource[I]) do S := S + FSource[I][J].Ch;
     Result := Result + Cp437ToUtf8(TrimRight(S)) + LineEnding;
   end;
 end;

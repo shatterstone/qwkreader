@@ -25,6 +25,10 @@ RUNNING IT
   Reply Queue; File > Export Replies (Ctrl+E) makes the .REP file to upload to
   the BBS.
 
+  Plain messages wrap to the window. Messages with ANSI art or drawn tables
+  are shown unwrapped, 80 columns wide, and art always stays on black; the
+  View menu has Word Wrap and Message Pane settings to change this.
+
 WHERE YOUR DATA GOES
 
   Settings, read flags, queued replies, taglines and saved messages are kept in

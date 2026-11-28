@@ -15,6 +15,7 @@ MultiMail. Written in Free Pascal with Lazarus; runs on Windows and Linux.
   To/From/Subject lines, Synchronet `HEADERS.DAT` and `TOREADER.EXT`.
 - Messages shown on a true 80-column **CP437 character grid** with ANSI, Synchronet Ctrl-A, Mystic/Renegade
   pipe and PCBoard `@X` color codes. Block and shade characters are drawn solid, so ANSI art looks right.
+- Plain messages **word-wrap** and follow the theme; ANSI art and tables are detected and left unwrapped.
 - **Threaded** message lists (by reply number or Message-ID), with unread tracking per BBS.
 - **Saved messages:** every packet is kept in a per-BBS SQLite file, so history carries over from packet to
   packet, and each message records the packet it came from.
@@ -51,6 +52,9 @@ overrides both.
   **E** new message, **U** mark unread, **M** toggle mark, **T** grab tagline, **Ctrl+C** copy message.
 - Replies collect in the **Reply Queue**; **Ctrl+E** writes `BBSID.REP` to upload to the BBS.
 - **View** menu: threaded or flat lists, colors, kludge lines, empty conferences, and **Theme**.
+- Plain messages wrap to the window and follow the light or dark theme. Messages with ANSI art or drawn
+  tables are detected and shown unwrapped at 80 columns; art always stays on black. **View > Word Wrap**
+  (Automatic / On / Off) and **View > Message Pane** (Follow Theme / Always Black) override this.
 - Drag the dividers between column headings to resize columns.
 
 ### Saved messages
@@ -77,7 +81,7 @@ lazbuild app/qwkreader.lpi        # the reader   -> app/bin/qwkreader(.exe)
 |---|---|
 | `core/` | Packet library, no UI: ZIP reading with damaged-archive recovery (`qwkarchive`), CONTROL.DAT / DOOR.ID / TOREADER.EXT / HEADERS.DAT (`qwkcontrol`), MESSAGES.DAT (`qwkmessages`, `qwkpacket`), CP437 (`qwkcp437`), body and kludge parsing (`qwktext`), color codes to a character grid (`qwkcolors`), threading (`qwkthreads`), quoting and `.REP` writing (`qwkreplies`), taglines, read flags and reply queue (`qwkstorage`), the SQLite message base (`qwkbase`) |
 | `app/` | Lazarus GUI. Forms are built in code rather than `.lfm` files. `ansiview` is the message grid, `apptheme` the light/dark themes, `headerbar` the column headings |
-| `qwkdump/` | Command-line tool for inspecting and testing packets (`--list`, `--thread`, `--show`, `--check`, `--taglines`, `--rep-test`, `--import`) |
+| `qwkdump/` | Command-line tool for inspecting and testing packets (`--list`, `--thread`, `--show`, `--check`, `--taglines`, `--rep-test`, `--import`, `--art`) |
 | `packaging/` | Files that go into the release archives: user README, Linux `install.sh`, desktop entry, MIME type |
 | `docs/` | Build and install notes |
 
