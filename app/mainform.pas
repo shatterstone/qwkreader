@@ -68,6 +68,8 @@ type
     FSaveTimer: TTimer;     // saves read flags shortly after they change
 
     ConfList, MsgList: TListView;
+    ConfMenu: TPopupMenu;   // right-click menu of the conference list
+    MiConfRead, MiAllRead: TMenuItem;
     View: TAnsiView;
     LeftPanel, MsgPanel: TPanel;
     ConfHeader, MsgHeader: THeaderBar;
@@ -127,6 +129,8 @@ type
     procedure DrawCell(Sender: TCustomListView; Item: TListItem; SubItem: Integer; State: TCustomDrawState; var DefaultDraw: Boolean);
     procedure EnsureVisible(LV: TListView; Index: Integer);
     procedure ConfSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
+    procedure ConfContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
+    procedure ConfMenuPopup(Sender: TObject);
     procedure MsgSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
     procedure MsgDblClick(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -144,6 +148,10 @@ type
     procedure CmdNew(Sender: TObject);
     procedure CmdNextUnread(Sender: TObject);
     procedure CmdMarkUnread(Sender: TObject);
+    procedure CmdMarkConfRead(Sender: TObject);
+    procedure CmdMarkAllRead(Sender: TObject);
+    procedure MarkConfRead(E: TConfEntry);
+    procedure RefreshAfterMarkRead;
     procedure CmdToggleMark(Sender: TObject);
     procedure CmdEditReply(Sender: TObject);
     procedure CmdDeleteReply(Sender: TObject);
@@ -257,6 +265,8 @@ begin
   AddItem(Top, '-', nil);
   AddItem(Top, '&Next Unread', CmdNextUnread, VK_N);
   AddItem(Top, 'Mark &Unread', CmdMarkUnread, VK_U);
+  AddItem(Top, 'Mark Conference &Read', CmdMarkConfRead, VK_R, [ssCtrl]);
+  AddItem(Top, 'Mark &All Conferences Read', CmdMarkAllRead, VK_R, [ssCtrl, ssShift]);
   AddItem(Top, 'Toggle &Mark', CmdToggleMark, VK_M);
   AddItem(Top, '&Copy Message Text', CmdCopy, VK_C, [ssCtrl]);
   AddItem(Top, '-', nil);
@@ -362,6 +372,12 @@ begin
   AddCol(ConfList, 'Conference', 180);
   AddCol(ConfList, 'Unread / Total', 95);
   ConfList.OnSelectItem := ConfSelect;
+  ConfMenu := TPopupMenu.Create(Self);
+  ConfMenu.OnPopup := ConfMenuPopup;
+  MiConfRead := AddItem(ConfMenu.Items, 'Mark Conference &Read', CmdMarkConfRead);
+  MiAllRead := AddItem(ConfMenu.Items, 'Mark &All Conferences Read', CmdMarkAllRead);
+  ConfList.PopupMenu := ConfMenu;
+  ConfList.OnContextPopup := ConfContextPopup;
   ConfList.OnCustomDrawItem := DrawRow;
   {$ifndef windows} ConfList.OnCustomDrawSubItem := DrawCell; {$endif} // GTK draws each cell separately
   ConfHeader := THeaderBar.Create(Self, ConfList);
@@ -1304,6 +1320,29 @@ begin
   else LV.Items[Index].MakeVisible(False);
 end;
 
+{ A right-click selects the conference under the mouse first, so the menu acts on it. }
+procedure TMainForm.ConfContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
+var
+  Item: TListItem;
+begin
+  if (MousePos.X < 0) and (MousePos.Y < 0) then Exit; // opened from the keyboard: keep the selection
+  Item := ConfList.GetItemAt(MousePos.X, MousePos.Y);
+  if Item <> nil then SelectConf(Item.Index);
+end;
+
+procedure TMainForm.ConfMenuPopup(Sender: TObject);
+var
+  E: TConfEntry;
+  Any: Boolean;
+begin
+  Any := False;
+  if HasData then
+    for E in FConfs do
+      if (E.Kind = ckNormal) and (E.Unread > 0) then begin Any := True; Break; end;
+  MiConfRead.Enabled := HasData and (FCurConf <> nil) and (FCurConf.Kind = ckNormal) and (FCurConf.Unread > 0);
+  MiAllRead.Enabled := Any;
+end;
+
 procedure TMainForm.ConfSelect(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
   if FLoadingList or not Selected or (Item = nil) then Exit;
@@ -1457,6 +1496,87 @@ begin
   FState.SetRead(R.Msg, False); StateChanged;
   if (FCurConf <> nil) and (FCurConf.Kind = ckNormal) then Inc(FCurConf.Unread);
   RefreshRow(FCurRow);
+end;
+
+{ Marks every message in one conference read. The caller refreshes the lists. }
+procedure TMainForm.MarkConfRead(E: TConfEntry);
+var
+  L: TList<TQwkMessage>;
+  M: TQwkMessage;
+begin
+  if (E.Kind <> ckNormal) or (E.Unread = 0) then Exit;
+  if FByConf.TryGetValue(E.Number, L) then
+    for M in L do FState.SetRead(M, True);
+  E.Unread := 0;
+end;
+
+{ Clears the unread flag on the shown rows and redraws both lists' counts. }
+procedure TMainForm.RefreshAfterMarkRead;
+var
+  I: Integer;
+begin
+  StateChanged;
+  MsgList.Items.BeginUpdate;
+  try
+    for I := 0 to FRows.Count - 1 do
+      if (FRows[I].Kind = rkMessage) and FRows[I].Unread and FState.IsRead(FRows[I].Msg) then
+      begin
+        FRows[I].Unread := False;
+        if I < MsgList.Items.Count then FillMsg(MsgList.Items[I], FRows[I]);
+      end;
+  finally
+    MsgList.Items.EndUpdate;
+  end;
+  ConfList.Items.BeginUpdate;
+  try
+    for I := 0 to FConfs.Count - 1 do
+      if I < ConfList.Items.Count then FillConf(ConfList.Items[I], FConfs[I]);
+  finally
+    ConfList.Items.EndUpdate;
+  end;
+end;
+
+procedure TMainForm.CmdMarkConfRead(Sender: TObject);
+var
+  N: Integer;
+begin
+  if not HasData or (FCurConf = nil) or (FCurConf.Kind <> ckNormal) then
+  begin
+    SetStatus('Select a conference first.');
+    Exit;
+  end;
+  N := FCurConf.Unread;
+  if N = 0 then
+  begin
+    SetStatus('There are no unread messages in ' + FCurConf.Name + '.');
+    Exit;
+  end;
+  if MessageDlg('Mark conference read', Format('Mark all %d unread messages in %s as read?', [N, FCurConf.Name]),
+       mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  MarkConfRead(FCurConf);
+  RefreshAfterMarkRead;
+  SetStatus(Format('Marked %d messages in %s as read.', [N, FCurConf.Name]));
+end;
+
+procedure TMainForm.CmdMarkAllRead(Sender: TObject);
+var
+  E: TConfEntry;
+  N, Confs: Integer;
+begin
+  if not HasData then Exit;
+  N := 0; Confs := 0;
+  for E in FConfs do
+    if (E.Kind = ckNormal) and (E.Unread > 0) then begin Inc(N, E.Unread); Inc(Confs); end;
+  if N = 0 then
+  begin
+    SetStatus('There are no unread messages.');
+    Exit;
+  end;
+  if MessageDlg('Mark all read', Format('Mark all %d unread messages in %d conferences as read?', [N, Confs]),
+       mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  for E in FConfs do MarkConfRead(E);
+  RefreshAfterMarkRead;
+  SetStatus(Format('Marked %d messages in %d conferences as read.', [N, Confs]));
 end;
 
 procedure TMainForm.CmdToggleMark(Sender: TObject);

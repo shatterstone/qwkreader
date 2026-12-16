@@ -5,6 +5,8 @@ go under **Unreleased**, so the release notes are ready when it ships.
 
 ## Unreleased
 
+- **Mark Conference Read** (Ctrl+R) and **Mark All Conferences Read** (Ctrl+Shift+R), on the Message menu
+  and the conference list's right-click menu.
 - Added this changelog.
 
 ## [0.2.2] - 2026-11-28
