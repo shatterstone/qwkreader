@@ -50,6 +50,8 @@ overrides both.
 - **Ctrl+S** opens a BBS's saved messages without a packet.
 - **Space** pages through a message, then moves to the next unread one. **N** next unread, **R** reply,
   **E** new message, **U** mark unread, **M** toggle mark, **T** grab tagline, **Ctrl+C** copy message.
+- **Ctrl+R** marks every message in the current conference read; **Ctrl+Shift+R** marks all conferences read.
+  Both are also on the conference list's right-click menu.
 - Replies collect in the **Reply Queue**; **Ctrl+E** writes `BBSID.REP` to upload to the BBS.
 - **View** menu: threaded or flat lists, colors, kludge lines, empty conferences, and **Theme**.
 - Plain messages wrap to the window and follow the light or dark theme. Messages with ANSI art or drawn
